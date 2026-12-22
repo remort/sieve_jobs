@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import json
+import re
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+from sieve_jobs.bot_api import TelegramBotClient
+from sieve_jobs.config import Config, SourceConfig
+from sieve_jobs.db import (
+    connect_db,
+    ensure_sources,
+    get_post_status,
+    get_source_states,
+    init_db,
+    update_source_cursor,
+)
+from sieve_jobs.fetcher import TelegramWebFetcher
+from sieve_jobs.processor import process_pass
+from sieve_jobs.reader import ChannelReader
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+BOT_TOKEN = "123456:integration-token"
+ORIGINAL_LINK_RE = re.compile(
+    r'href="https://t\.me/([A-Za-z0-9_]+)/(\d+)">Оригинал · @([A-Za-z0-9_]+)</a>'
+)
+
+
+class FakeWebResponse:
+    def __init__(self, text: str, *, status_code: int = 200) -> None:
+        self.content = text.encode("utf-8")
+        self.status_code = status_code
+        self.headers: dict[str, str] = {}
+
+
+class FakeWebSession:
+    def __init__(self, pages: dict[tuple[str, int | None], str]) -> None:
+        self.pages = pages
+        self.calls: list[dict[str, Any]] = []
+
+    def get(
+        self,
+        url: str,
+        *,
+        params: dict[str, str] | None = None,
+        timeout: float,
+        headers: dict[str, str],
+    ) -> FakeWebResponse:
+        before = int(params["before"]) if params and "before" in params else None
+        self.calls.append(
+            {
+                "url": url,
+                "before": before,
+                "timeout": timeout,
+                "headers": headers,
+            }
+        )
+
+        return FakeWebResponse(self.pages[(url, before)])
+
+
+class FakeBotResponse:
+    def __init__(
+        self,
+        payload: dict[str, Any],
+        *,
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self.payload = payload
+        self.status_code = status_code
+        self.headers = headers or {}
+
+    def json(self) -> dict[str, Any]:
+        return self.payload
+
+
+class FakeBotSession:
+    def __init__(
+        self,
+        responses: list[FakeBotResponse] | None = None,
+    ) -> None:
+        self.responses = list(responses or [])
+        self.calls: list[dict[str, Any]] = []
+        self._next_message_id = 7000
+
+    def post(
+        self,
+        url: str,
+        *,
+        data: dict[str, str],
+        timeout: float,
+    ) -> FakeBotResponse:
+        self.calls.append(
+            {
+                "url": url,
+                "data": dict(data),
+                "timeout": timeout,
+            }
+        )
+        if self.responses:
+            return self.responses.pop(0)
+
+        self._next_message_id += 1
+        return FakeBotResponse(
+            {
+                "ok": True,
+                "result": {"message_id": self._next_message_id},
+            }
+        )
+
+
+def make_config(
+    tmp_path: Path,
+    *,
+    source: str,
+    initial_mode: str,
+    backfill_posts: int,
+) -> Config:
+    return Config(
+        target_channel="@target_channel",
+        sources=(SourceConfig(username=source),),
+        database_path=tmp_path / "sieve_jobs.sqlite3",
+        poll_interval_sec=30.0,
+        request_delay_sec=0.0,
+        initial_mode=initial_mode,
+        backfill_posts=backfill_posts,
+        bot_token=BOT_TOKEN,
+    )
+
+
+def load_fixture(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def extract_original_ids(calls: list[dict[str, Any]]) -> list[int]:
+    message_ids: list[int] = []
+    for call in calls:
+        match = ORIGINAL_LINK_RE.search(call["data"]["text"])
+        assert match is not None
+        assert match.group(1) == "pythonrabota"
+        assert match.group(3) == "pythonrabota"
+        message_ids.append(int(match.group(2)))
+
+    return message_ids
+
+
+def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
+    tmp_path: Path,
+) -> None:
+    source = "runello_rus_python"
+    source_url = f"https://t.me/s/{source}"
+    web_session = FakeWebSession(
+        {(source_url, None): load_fixture("runello_rus_python_page1.html")}
+    )
+    bot_session = FakeBotSession()
+    reader = ChannelReader(
+        TelegramWebFetcher(
+            request_delay_sec=0.0,
+            session=web_session,  # type: ignore[arg-type]
+        )
+    )
+    bot_client = TelegramBotClient(
+        BOT_TOKEN,
+        retry_delay_sec=0.0,
+        rate_limit_sec=0.0,
+        session=bot_session,  # type: ignore[arg-type]
+    )
+    config = make_config(
+        tmp_path,
+        source=source,
+        initial_mode="backfill",
+        backfill_posts=1,
+    )
+
+    with closing(connect_db(config.database_path)) as connection:
+        init_db(connection)
+        result = process_pass(
+            connection=connection,
+            config=config,
+            reader=reader,
+            publisher=bot_client,
+        )
+        second_result = process_pass(
+            connection=connection,
+            config=config,
+            reader=reader,
+            publisher=bot_client,
+        )
+
+        assert result.ok
+        assert result.published == 1
+
+        assert len(web_session.calls) == 2
+        web_call = web_session.calls[0]
+        assert web_call["url"] == source_url
+        assert web_call["before"] is None
+        assert web_call["headers"]["User-Agent"].startswith("sieve-jobs/")
+
+        assert len(bot_session.calls) == 1
+        bot_call = bot_session.calls[0]
+        assert bot_call["url"] == (
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+        )
+        payload = bot_call["data"]
+        assert payload["chat_id"] == "@target_channel"
+        assert payload["parse_mode"] == "HTML"
+        assert payload["disable_web_page_preview"] == "true"
+        assert payload["text"].endswith(
+            '\n\n<a href="https://t.me/runello_rus_python/1971">Оригинал · @runello_rus_python</a>'
+        )
+        assert "?q=" not in payload["text"]
+        assert "class=" not in payload["text"]
+        assert "style=" not in payload["text"]
+
+        markup = json.loads(payload["reply_markup"])
+        rows = markup["inline_keyboard"]
+        assert len(rows) == 1
+        assert [button["text"] for button in rows[0]] == [
+            "Подробнее",
+            "Откликнуться",
+        ]
+        assert all(
+            button["url"].startswith(
+                "https://t.me/RunelloBot/runello?startapp="
+            )
+            for button in rows[0]
+        )
+
+        assert get_post_status(connection, source, 1971) == "sent"
+        assert get_source_states(connection) == {source: 1971}
+        row = connection.execute(
+            """
+            SELECT content_hash, target_message_id
+            FROM published_posts
+            WHERE source = ? AND source_message_id = 1971
+            """,
+            (source,),
+        ).fetchone()
+        assert re.fullmatch(r"[0-9a-f]{64}", row["content_hash"]) is not None
+        assert row["target_message_id"] == 7001
+
+        assert second_result.ok
+        assert second_result.published == 0
+        assert len(bot_session.calls) == 1
+        assert get_source_states(connection) == {source: 1971}
+
+
+def test_integration_paginates_posts_retries_429_and_skips_service(
+    tmp_path: Path,
+) -> None:
+    source = "pythonrabota"
+    source_url = f"https://t.me/s/{source}"
+    web_session = FakeWebSession(
+        {
+            (source_url, None): load_fixture("pythonrabota_page1.html"),
+            (source_url, 2476): load_fixture("pythonrabota_page2.html"),
+            (source_url, 2456): "",
+        }
+    )
+    bot_session = FakeBotSession(
+        [
+            FakeBotResponse(
+                {
+                    "ok": False,
+                    "error_code": 429,
+                    "description": "Too Many Requests",
+                    "parameters": {"retry_after": 2},
+                },
+                status_code=429,
+            )
+        ]
+    )
+    sleeps: list[float] = []
+    reader = ChannelReader(
+        TelegramWebFetcher(
+            request_delay_sec=0.0,
+            session=web_session,  # type: ignore[arg-type]
+        )
+    )
+    bot_client = TelegramBotClient(
+        BOT_TOKEN,
+        max_retries=1,
+        retry_delay_sec=0.0,
+        rate_limit_sec=0.0,
+        session=bot_session,  # type: ignore[arg-type]
+        sleep=sleeps.append,
+    )
+    config = make_config(
+        tmp_path,
+        source=source,
+        initial_mode="new_only",
+        backfill_posts=5,
+    )
+
+    with closing(connect_db(config.database_path)) as connection:
+        init_db(connection)
+        ensure_sources(connection, [source])
+        update_source_cursor(connection, source, 2455)
+        connection.commit()
+
+        result = process_pass(
+            connection=connection,
+            config=config,
+            reader=reader,
+            publisher=bot_client,
+        )
+
+        assert result.ok
+        assert result.published == 39
+        assert result.skipped == 1
+        assert result.failed == 0
+        assert sleeps == [2.0]
+        assert [call["before"] for call in web_session.calls] == [
+            None,
+            2476,
+            2456,
+        ]
+
+        assert len(bot_session.calls) == 40
+        assert (
+            bot_session.calls[0]["data"]["text"]
+            == bot_session.calls[1]["data"]["text"]
+        )
+        expected_ids = [
+            message_id
+            for message_id in range(2456, 2497)
+            if message_id not in {2463, 2489}
+        ]
+        assert extract_original_ids(bot_session.calls[1:]) == expected_ids
+
+        assert get_source_states(connection) == {source: 2496}
+        assert get_post_status(connection, source, 2463) == "skipped"
+        assert get_post_status(connection, source, 2496) == "sent"
+        counts = {
+            row["status"]: row["count"]
+            for row in connection.execute(
+                """
+                SELECT status, COUNT(*) AS count
+                FROM published_posts
+                GROUP BY status
+                """
+            )
+        }
+        assert counts == {"sent": 39, "skipped": 1}

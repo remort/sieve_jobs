@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import sieve_jobs.cli as cli_module
+from sieve_jobs.cli import main
+from sieve_jobs.config import BOT_TOKEN_ENV
+from sieve_jobs.fetcher import FetchError
+from sieve_jobs.models import ChannelMessage, MessageKind
+
+
+class StubReader:
+    def __init__(
+        self,
+        channels: dict[str, list[ChannelMessage]] | None = None,
+        failures: dict[str, Exception] | None = None,
+    ) -> None:
+        self.channels = channels or {}
+        self.failures = failures or {}
+
+    def fetch_page(
+        self,
+        username: str,
+        *,
+        before: int | None = None,
+    ) -> list[ChannelMessage]:
+        if username in self.failures:
+            raise self.failures[username]
+
+        return list(self.channels.get(username, []))
+
+    def iter_history(
+        self,
+        username: str,
+        *,
+        before: int | None = None,
+        max_pages: int | None = None,
+    ):
+        messages = self.fetch_page(username, before=before)
+        if messages:
+            yield messages
+
+
+class StubSender:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def send_message(
+        self,
+        chat_id: str,
+        text: str,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> int:
+        self.calls.append(
+            {
+                "chat_id": chat_id,
+                "text": text,
+                "reply_markup": reply_markup,
+            }
+        )
+        return 1000 + len(self.calls)
+
+
+def write_config(tmp_path: Path) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        """
+target_channel: "@my_aggregator"
+database_path: "data/test.sqlite3"
+poll_interval_sec: 60
+request_delay_sec: 1.5
+initial_mode: new_only
+backfill_posts: 5
+sources:
+  - username: pythonrabota
+  - username: devs_it
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_once_dry_run_prints_plan_and_creates_db(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader(
+            {
+                "pythonrabota": [
+                    ChannelMessage(
+                        source="pythonrabota",
+                        message_id=101,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html="<b>hello</b>",
+                    )
+                ],
+                "devs_it": [
+                    ChannelMessage(
+                        source="devs_it",
+                        message_id=201,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html="<b>world</b>",
+                    )
+                ],
+            }
+        ),
+    )
+    config_path = write_config(tmp_path)
+
+    code = main(["--config", str(config_path), "--dry-run", "once"])
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "Sieve Jobs dry-run plan" in output
+    assert "pythonrabota: initial new_only would set last_seen_id=101" in output
+    assert "devs_it: initial new_only would set last_seen_id=201" in output
+    assert "summary: planned=0 skipped=0 failed=0" in output
+    assert (tmp_path / "data" / "test.sqlite3").is_file()
+
+
+def test_dry_run_does_not_require_bot_token(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader({}),
+    )
+    config_path = write_config(tmp_path)
+
+    code = main(["once", "--config", str(config_path), "--dry-run"])
+
+    assert code == 0
+    assert "Sieve Jobs dry-run plan" in capsys.readouterr().out
+
+
+def test_options_after_subcommand_are_accepted(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader({}),
+    )
+    captured: dict[str, Any] = {}
+
+    def fake_run_poll(**kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    monkeypatch.setattr(cli_module, "run_poll", fake_run_poll)
+    config_path = write_config(tmp_path)
+
+    code = main(["poll", "--config", str(config_path), "--dry-run"])
+
+    assert code == 0
+    assert captured["dry_run"] is True
+    assert captured["publisher"] is None
+    assert captured["config"].poll_interval_sec == 60.0
+
+
+def test_non_dry_run_requires_bot_token(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    config_path = write_config(tmp_path)
+
+    code = main(["--config", str(config_path), "once"])
+
+    assert code == 2
+    captured = capsys.readouterr()
+    assert BOT_TOKEN_ENV in captured.err
+
+
+def test_bot_token_is_not_leaked_in_output(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.setenv(BOT_TOKEN_ENV, "super-secret-token")
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader({}),
+    )
+    config_path = write_config(tmp_path)
+
+    code = main(["--config", str(config_path), "once"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "super-secret-token" not in captured.out
+    assert "super-secret-token" not in captured.err
+    assert "Sieve Jobs pass summary" in captured.out
+
+
+def test_backfill_command_requires_backfill_posts(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    config_path = write_config(tmp_path)
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8").replace(
+            "backfill_posts: 5", "backfill_posts: 0"
+        ),
+        encoding="utf-8",
+    )
+
+    code = main(["--config", str(config_path), "--dry-run", "backfill"])
+
+    assert code == 2
+    assert "backfill_posts" in capsys.readouterr().err
+
+
+def test_dry_run_returns_error_code_when_source_fails(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader(
+            failures={"pythonrabota": FetchError("network down")}
+        ),
+    )
+    config_path = write_config(tmp_path)
+
+    code = main(["--config", str(config_path), "--dry-run", "once"])
+
+    assert code == 1
+    output = capsys.readouterr().out
+    assert "pythonrabota: error: network down" in output
+
+
+def test_once_publishes_planned_posts_with_stub_sender(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.setenv(BOT_TOKEN_ENV, "token")
+    config_path = write_config(tmp_path)
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8").replace(
+            "initial_mode: new_only", "initial_mode: backfill"
+        ),
+        encoding="utf-8",
+    )
+    sender = StubSender()
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader(
+            {
+                "pythonrabota": [
+                    ChannelMessage(
+                        source="pythonrabota",
+                        message_id=1,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html="<b>vacancy</b>",
+                    )
+                ],
+                "devs_it": [],
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "build_publisher",
+        lambda config: sender,
+    )
+
+    code = main(["--config", str(config_path), "once"])
+
+    assert code == 0
+    assert len(sender.calls) == 1
+    assert sender.calls[0]["chat_id"] == "@my_aggregator"
+    assert "Оригинал" in sender.calls[0]["text"]
+    output = capsys.readouterr().out
+    assert "pythonrabota: published=1 skipped=0 failed=0" in output

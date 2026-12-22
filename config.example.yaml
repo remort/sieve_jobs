@@ -1,0 +1,26 @@
+target_channel: "@my_aggregator"
+database_path: "data/sieve_jobs.sqlite3"
+poll_interval_sec: 120
+request_delay_sec: 1.5
+initial_mode: new_only   # new_only | backfill
+backfill_posts: 50       # used when initial_mode is backfill or command is backfill
+
+# Bot token is read from the TELEGRAM_BOT_TOKEN environment variable.
+
+sources:
+  - username: pythonrabota
+  - username: devs_it
+  - username: forpython
+  - username: pypijob
+  - username: opento_dev
+  - username: Remoteit
+  - username: jobs404
+  - username: python_vakansii_jobs
+  - username: pydevjob
+  - username: back_rabota
+  - username: runello_rus_python
+  - username: django_jobs_board
+  - username: python_djangojobs
+  - username: jobGeeks
+  - username: remote_python_jobs
+  - username: dexjobs

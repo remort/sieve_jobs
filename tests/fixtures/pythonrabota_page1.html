@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Python работа – Telegram</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta http-equiv="X-UA-Compatible"
+     content="IE=edge" />
+    <meta name="MobileOptimized" content="176" />
+    <meta name="HandheldFriendly" content="True" />
+    
+<meta property="og:title" content="Python работа">
+<meta property="og:image" content="https://cdn4.telesco.pe/file/jXG36kTWfzTVcqsN_-odsQ7fUdKZbzlOUGOwc8_5JAIAtYzMuSCKYd4D0yHTfGpjPG-FKe4G_hKhf_YFxmuzX9kUdsfdc4CVH3xU4ColyYb7wwWzmyOCsCq_4vYKL_kxSqZaGwOPutHJXqe46iUuqekJ9m33AnYXfe7zHMaBmXep00JGcSkI6zljHZP9v-mEq74bnX-c_Qekx8sP1ujML2iAnGfYUY1PVJ0rpOE-o9R-ym14oNA_ukqtu1_ieqSelmYGWocKALnhgV9kOcIdg3QMr5RDIAiyD9N-OGqsV3SmDowiilywxhA3o9cmcWL4wUW6bNzuHluVWpU6Pwko2A.jpg">
+<meta property="og:site_name" content="Telegram">
+<meta property="og:description" content="Вакансии по Python. Только новые и только те,  где можно связаться напрямую с HR или начальником.
+
+Реклама и размещение вакансий- @anothertechrock
+
+РКН: https://clck.ru/3R3tsD">
+
+<meta property="twitter:title" content="Python работа">
+<meta property="twitter:image" content="https://cdn4.telesco.pe/file/jXG36kTWfzTVcqsN_-odsQ7fUdKZbzlOUGOwc8_5JAIAtYzMuSCKYd4D0yHTfGpjPG-FKe4G_hKhf_YFxmuzX9kUdsfdc4CVH3xU4ColyYb7wwWzmyOCsCq_4vYKL_kxSqZaGwOPutHJXqe46iUuqekJ9m33AnYXfe7zHMaBmXep00JGcSkI6zljHZP9v-mEq74bnX-c_Qekx8sP1ujML2iAnGfYUY1PVJ0rpOE-o9R-ym14oNA_ukqtu1_ieqSelmYGWocKALnhgV9kOcIdg3QMr5RDIAiyD9N-OGqsV3SmDowiilywxhA3o9cmcWL4wUW6bNzuHluVWpU6Pwko2A.jpg">
+<meta property="twitter:site" content="@Telegram">
+
+<meta property="al:ios:app_store_id" content="686449807">
+<meta property="al:ios:app_name" content="Telegram Messenger">
+<meta property="al:ios:url" content="tg://resolve?domain=pythonrabota">
+
+<meta property="al:android:url" content="tg://resolve?domain=pythonrabota">
+<meta property="al:android:app_name" content="Telegram">
+<meta property="al:android:package" content="org.telegram.messenger">
+
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="@Telegram">
+<meta name="twitter:description" content="Вакансии по Python. Только новые и только те,  где можно связаться напрямую с HR или начальником.
+
+Реклама и размещение вакансий- @anothertechrock
+
+РКН: https://clck.ru/3R3tsD
+">
+
+    <link rel="prev" href="/s/pythonrabota?before=2476">
+<link rel="canonical" href="/s/pythonrabota?before=2497">
+
+    <script>window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.add('theme_dark');</script>
+    <link rel="icon" type="image/svg+xml" href="//telegram.org/img/website_icon.svg?4">
+<link rel="apple-touch-icon" sizes="180x180" href="//telegram.org/img/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="//telegram.org/img/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="//telegram.org/img/favicon-16x16.png">
+<link rel="alternate icon" href="//telegram.org/img/favicon.ico" type="image/x-icon" />
+    <link href="//telegram.org/css/font-roboto.css?1" rel="stylesheet" type="text/css">
+    <link href="//telegram.org/css/widget-frame.css?75" rel="stylesheet" media="screen">
+    <link href="//telegram.org/css/telegram-web.css?39" rel="stylesheet" media="screen">
+    <script>TBaseUrl='/';</script>
+    <style>        .user-color-12 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3391d4 0px, #3391d4 5px, #7dd3f0 5px, #7dd3f0 10px);
+          --user-accent-color: #3391d4;
+          --user-background: #3391d41f;
+        }        .user-color-10 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #27a910 0px, #27a910 5px, #a7dc57 5px, #a7dc57 10px);
+          --user-accent-color: #27a910;
+          --user-background: #27a9101f;
+        }        .user-color-8 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #e0802b 0px, #e0802b 5px, #fac534 5px, #fac534 10px);
+          --user-accent-color: #e0802b;
+          --user-background: #e0802b1f;
+        }        .user-color-7 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #e15052 0px, #e15052 5px, #f9ae63 5px, #f9ae63 10px);
+          --user-accent-color: #e15052;
+          --user-background: #e150521f;
+        }        .user-color-9 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #a05ff3 0px, #a05ff3 5px, #f48fff 5px, #f48fff 10px);
+          --user-accent-color: #a05ff3;
+          --user-background: #a05ff31f;
+        }        .user-color-11 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #27acce 0px, #27acce 5px, #82e8d6 5px, #82e8d6 10px);
+          --user-accent-color: #27acce;
+          --user-background: #27acce1f;
+        }        .user-color-13 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #dd4371 0px, #dd4371 5px, #ffbe9f 5px, #ffbe9f 10px);
+          --user-accent-color: #dd4371;
+          --user-background: #dd43711f;
+        }        .user-color-14 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #247bed 0px, #247bed 5px, #f04856 5px, #f04856 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #247bed;
+          --user-background: #247bed1f;
+        }        .user-color-15 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #d67722 0px, #d67722 5px, #1ea011 5px, #1ea011 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #d67722;
+          --user-background: #d677221f;
+        }        .user-color-16 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #179e42 0px, #179e42 5px, #e84a3f 5px, #e84a3f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #179e42;
+          --user-background: #179e421f;
+        }        .user-color-17 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #2894af 0px, #2894af 5px, #6fc456 5px, #6fc456 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #2894af;
+          --user-background: #2894af1f;
+        }        .user-color-18 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #0c9ab3 0px, #0c9ab3 5px, #ffad95 5px, #ffad95 10px, #ffe6b5 10px, #ffe6b5 15px);
+          --user-accent-color: #0c9ab3;
+          --user-background: #0c9ab31f;
+        }        .user-color-19 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #7757d6 0px, #7757d6 5px, #f79610 5px, #f79610 10px, #ffde8e 10px, #ffde8e 15px);
+          --user-accent-color: #7757d6;
+          --user-background: #7757d61f;
+        }        .user-color-20 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #1585cf 0px, #1585cf 5px, #f2ab1d 5px, #f2ab1d 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #1585cf;
+          --user-background: #1585cf1f;
+        }        body.dark .user-color-12, html.theme_dark .user-color-12 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #52bfff 0px, #52bfff 5px, #0b5494 5px, #0b5494 10px);
+          --user-accent-color: #52bfff;
+          --user-background: #52bfff1f;
+        }        body.dark .user-color-10, html.theme_dark .user-color-10 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #a7eb6e 0px, #a7eb6e 5px, #167e2d 5px, #167e2d 10px);
+          --user-accent-color: #a7eb6e;
+          --user-background: #a7eb6e1f;
+        }        body.dark .user-color-8, html.theme_dark .user-color-8 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ecb04e 0px, #ecb04e 5px, #c35714 5px, #c35714 10px);
+          --user-accent-color: #ecb04e;
+          --user-background: #ecb04e1f;
+        }        body.dark .user-color-7, html.theme_dark .user-color-7 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff9380 0px, #ff9380 5px, #992f37 5px, #992f37 10px);
+          --user-accent-color: #ff9380;
+          --user-background: #ff93801f;
+        }        body.dark .user-color-9, html.theme_dark .user-color-9 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #c697ff 0px, #c697ff 5px, #5e31c8 5px, #5e31c8 10px);
+          --user-accent-color: #c697ff;
+          --user-background: #c697ff1f;
+        }        body.dark .user-color-11, html.theme_dark .user-color-11 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #40d8d0 0px, #40d8d0 5px, #045c7f 5px, #045c7f 10px);
+          --user-accent-color: #40d8d0;
+          --user-background: #40d8d01f;
+        }        body.dark .user-color-13, html.theme_dark .user-color-13 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff86a6 0px, #ff86a6 5px, #8e366e 5px, #8e366e 10px);
+          --user-accent-color: #ff86a6;
+          --user-background: #ff86a61f;
+        }        body.dark .user-color-14, html.theme_dark .user-color-14 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3fa2fe 0px, #3fa2fe 5px, #e5424f 5px, #e5424f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #3fa2fe;
+          --user-background: #3fa2fe1f;
+        }        body.dark .user-color-15, html.theme_dark .user-color-15 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #ff905e 0px, #ff905e 5px, #32a527 5px, #32a527 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #ff905e;
+          --user-background: #ff905e1f;
+        }        body.dark .user-color-16, html.theme_dark .user-color-16 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #66d364 0px, #66d364 5px, #d5444f 5px, #d5444f 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #66d364;
+          --user-background: #66d3641f;
+        }        body.dark .user-color-17, html.theme_dark .user-color-17 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #22bce2 0px, #22bce2 5px, #3da240 5px, #3da240 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #22bce2;
+          --user-background: #22bce21f;
+        }        body.dark .user-color-18, html.theme_dark .user-color-18 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #22bce2 0px, #22bce2 5px, #ff9778 5px, #ff9778 10px, #ffda6b 10px, #ffda6b 15px);
+          --user-accent-color: #22bce2;
+          --user-background: #22bce21f;
+        }        body.dark .user-color-19, html.theme_dark .user-color-19 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #9791ff 0px, #9791ff 5px, #f2731d 5px, #f2731d 10px, #ffdb59 10px, #ffdb59 15px);
+          --user-accent-color: #9791ff;
+          --user-background: #9791ff1f;
+        }        body.dark .user-color-20, html.theme_dark .user-color-20 {
+          --user-line-gradient: repeating-linear-gradient(-45deg, #3da6eb 0px, #3da6eb 5px, #eea51d 5px, #eea51d 10px, #ffffff 10px, #ffffff 15px);
+          --user-accent-color: #3da6eb;
+          --user-background: #3da6eb1f;
+        }.user-color-6, .user-color-4, .user-color-2, .user-color-0, .user-color-1, .user-color-3, .user-color-5,   .user-color-default {
+    --user-accent-color: var(--accent-color);
+    --user-accent-background: var(--accent-background);
+    --user-line-gradient: linear-gradient(45deg, var(--accent-color), var(--accent-color));
+  }</style>
+  </head>
+  <body class="widget_frame_base tgme_webpreview emoji_image thin_box_shadow tme_mode no_transitions">
+    <div class="tgme_background_wrap">
+      <canvas id="tgme_background" class="tgme_background" width="50" height="50" data-colors="dbddbb,6ba587,d5d88d,88b884"></canvas>
+      <div class="tgme_background_pattern"></div>
+    </div>
+    <header class="tgme_header search_collapsed">
+  <div class="tgme_container">
+    <div class="tgme_header_search">
+      <form class="tgme_header_search_form" action="/s/pythonrabota">
+        <svg class="tgme_header_search_form_icon" width="20" height="20" viewBox="0 0 20 20"><g fill="none" stroke="#7D7F81" stroke-width="1.4"><circle cx="9" cy="9" r="6"></circle><path d="M13.5,13.5 L17,17" stroke-linecap="round"></path></g></svg>
+        <input class="tgme_header_search_form_input js-header_search" placeholder="Search" name="q" autocomplete="off" value="" />
+        <a href="/s/pythonrabota" class="tgme_header_search_form_clear"><svg class="tgme_action_button_icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"><g class="icon_body" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#000000" stroke-width="1.5"><path d="M6 14l8-8m0 8L6 6" stroke-dasharray="0,11.314" stroke-dashoffset="5.657"/><path d="M26 14l8-8m0 8l-8-8" stroke-dasharray="0.371,10.943" stroke-dashoffset="5.842"/><path d="M46 14l8-8m0 8l-8-8" stroke-dasharray="1.982,9.332" stroke-dashoffset="6.647756"/><path d="M66 14l8-8m0 8l-8-8" stroke-dasharray="5.173,6.14" stroke-dashoffset="8.243"/><path d="M86 14l8-8m0 8l-8-8" stroke-dasharray="7.866,3.448" stroke-dashoffset="9.59"/><path d="M106 14l8-8m0 8l-8-8" stroke-dasharray="9.471,1.843" stroke-dashoffset="10.392"/><path d="M126 14l8-8m0 8l-8-8" stroke-dasharray="10.417,0.896" stroke-dashoffset="10.866"/><path d="M146 14l8-8m0 8l-8-8" stroke-dasharray="10.961,0.353" stroke-dashoffset="11.137"/><path d="M166 14l8-8m0 8l-8-8" stroke-dasharray="11.234,0.08" stroke-dashoffset="11.274"/><path d="M186 14l8-8m0 8l-8-8"/></g></svg></a>
+      </form>
+    </div>
+    <div class="tgme_header_right_column">
+      <section class="tgme_right_column">
+        <div class="tgme_channel_info">
+          <div class="tgme_channel_info_header">
+            <i class="tgme_page_photo_image bgcolor5" data-content="Pр"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i>
+            <div class="tgme_channel_info_header_title_wrap">
+              <div class="tgme_channel_info_header_title"><span dir="auto">Python работа</span></div>
+              <div class="tgme_channel_info_header_labels"></div>
+            </div>
+            <div class="tgme_channel_info_header_username"><a href="https://t.me/pythonrabota">@pythonrabota</a></div>
+          </div>
+          <div class="tgme_channel_info_counters"><div class="tgme_channel_info_counter"><span class="counter_value">13.5K</span> <span class="counter_type">subscribers</span></div><div class="tgme_channel_info_counter"><span class="counter_value">238</span> <span class="counter_type">photos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">3</span> <span class="counter_type">videos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">1.41K</span> <span class="counter_type">links</span></div></div>
+          <div class="tgme_channel_info_description">Вакансии по Python. Только новые и только те,  где можно связаться напрямую с HR или начальником.<br/><br/>Реклама и размещение вакансий- <a href="https://t.me/anothertechrock" target="_blank">@anothertechrock</a><br/><br/>РКН: <a href="https://clck.ru/3R3tsD" target="_blank" rel="noopener">https://clck.ru/3R3tsD</a></div>
+          <a class="tgme_channel_download_telegram" href="//telegram.org/dl?tme=ac7af3dc035cee2484_8862769259887536736">
+            <svg class="tgme_channel_download_telegram_icon" width="21px" height="18px" viewBox="0 0 21 18"><g fill="none"><path fill="#ffffff" d="M0.554,7.092 L19.117,0.078 C19.737,-0.156 20.429,0.156 20.663,0.776 C20.745,0.994 20.763,1.23 20.713,1.457 L17.513,16.059 C17.351,16.799 16.62,17.268 15.88,17.105 C15.696,17.065 15.523,16.987 15.37,16.877 L8.997,12.271 C8.614,11.994 8.527,11.458 8.805,11.074 C8.835,11.033 8.869,10.994 8.905,10.958 L15.458,4.661 C15.594,4.53 15.598,4.313 15.467,4.176 C15.354,4.059 15.174,4.037 15.036,4.125 L6.104,9.795 C5.575,10.131 4.922,10.207 4.329,10.002 L0.577,8.704 C0.13,8.55 -0.107,8.061 0.047,7.614 C0.131,7.374 0.316,7.182 0.554,7.092 Z"></path></g></svg>Download Telegram
+          </a>
+          <div class="tgme_footer">
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/faq">About</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/blog">Blog</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//telegram.org/apps">Apps</a></h5>
+            </div>
+            <div class="tgme_footer_column">
+              <h5><a href="//core.telegram.org/">Platform</a></h5>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="tgme_header_info">
+      <a class="tgme_channel_join_telegram" href="//telegram.org/dl?tme=ac7af3dc035cee2484_8862769259887536736">
+        <svg class="tgme_channel_join_telegram_icon" width="19px" height="16px" viewBox="0 0 19 16"><g fill="none"><path fill="#ffffff" d="M0.465,6.638 L17.511,0.073 C18.078,-0.145 18.714,0.137 18.932,0.704 C19.009,0.903 19.026,1.121 18.981,1.33 L16.042,15.001 C15.896,15.679 15.228,16.111 14.549,15.965 C14.375,15.928 14.211,15.854 14.068,15.748 L8.223,11.443 C7.874,11.185 7.799,10.694 8.057,10.345 C8.082,10.311 8.109,10.279 8.139,10.249 L14.191,4.322 C14.315,4.201 14.317,4.002 14.195,3.878 C14.091,3.771 13.926,3.753 13.8,3.834 L5.602,9.138 C5.112,9.456 4.502,9.528 3.952,9.333 L0.486,8.112 C0.077,7.967 -0.138,7.519 0.007,7.11 C0.083,6.893 0.25,6.721 0.465,6.638 Z"></path></g></svg>Join
+      </a>
+      <a class="tgme_header_link" href="https://t.me/pythonrabota">
+        <i class="tgme_page_photo_image bgcolor5" data-content="Pр"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i>
+        <div class="tgme_header_title_wrap">
+          <div class="tgme_header_title"><span dir="auto">Python работа</span></div>
+          <div class="tgme_header_labels"></div>
+        </div>
+        <div class="tgme_header_counter">13.5K subscribers</div>
+      </a>
+    </div>
+  </div>
+</header>
+<main class="tgme_main" data-url="/pythonrabota">
+  <div class="tgme_container">
+    <section class="tgme_channel_history js-message_history">
+      <div class="tgme_widget_message_centered js-messages_more_wrap"><a href="/s/pythonrabota?before=2476" class="tme_messages_more js-messages_more" data-before="2476"></a></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2476" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ3NiwidCI6MTc5Nzg3NzM1OCwiaCI6ImYzYmZkMzgyODUxODc0YWJiMCJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5242201185173843014 1220545076_460008518" href="https://t.me/pythonrabota/2476" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/Bjn2aGs99Wiypr4m-89fC2Rs2-MA9NWRWwBH0QiBdvaPB4euRA26Pp7uDfd2taMs28OzNtwKQXrm9Q9Q0bxHJW8xlJ85MESOoa9cdOCLdWH0_Kf6bBHQI2LXleCIovDYNELapChS2vYx3VrnxnjCYxe67FKqca7Y2Pc-A1R8vyCbZ_cUDJmJX1PAPGt8tCXug8wHeMUPAG1U2HHfkTPPt4aW0i3DFCCoX1d333Jk760xBz00QlLNgYbccjc9XfSz-NVJ99ACVis6TsKd8hLIVYuQU_uic23u3qPgkK5S4yP1nEV-yLHsAx8fHB8hh0GaaR2-_tOO8dJp_MKy33B46A.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:56.25%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Подборка каналов по поиску работы в разных IT специализациях.</b><br/><br/><b>Удаленные вакансии: </b><a href="https://t.me/jobs404" target="_blank"><b>@jobs404</b></a><br/><br/>Вакансии по:<br/><br/><b>QA</b>: <a href="https://t.me/qajobsoffers" target="_blank">@qajobsoffers</a><br/><b>Python</b>: <a href="https://t.me/pypijob" target="_blank">@pypijob</a><br/><b>Java</b>: <a href="https://t.me/javaoffers" target="_blank">@javaoffers</a><br/><b>PHP</b>:<a href="https://t.me/rabotaphp" target="_blank">@rabotaphp</a><br/><b>GO</b>: <a href="https://t.me/jobgolang" target="_blank">@jobgolang</a><br/><b>QA</b>: <a href="https://t.me/jobforqa" target="_blank">@jobforqa</a><br/><b>C#</b>: <a href="https://t.me/rabotacschap" target="_blank">@rabotacschap</a><br/><b>Релокация</b>: <a href="https://t.me/relocatesme" target="_blank">@relocatesme</a><br/><b>PM</b>: <a href="https://t.me/projectmanagersjob" target="_blank">@projectmanagersjob</a><br/><b>Frontend</b>: <a href="https://t.me/rabotafrontend" target="_blank">@rabotafrontend</a><br/><br/><i>P.S во всех каналах можно связаться с HR в телеграме</i></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.52K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2476"><time datetime="2026-12-08T13:34:42+00:00" class="time">13:34</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2477" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ3NywidCI6MTc5Nzg3NzM1OCwiaCI6Ijk4MzMxY2YzOThkY2FmMWFlNiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5226467487312978245 1216881789_460005701" href="https://t.me/pythonrabota/2477" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/qryoQBLEl0v-RqYE4_QeLU9lccl98QKyqd070NjnkE95BQpAW9zoX7CLX3d4ljmDMw7irr8v2OBDmdE8iAH_rpoa6IeqBAqW_C_xv3DP9Ee9mHRo428_FbZuxiY25s8R9TmrJNvP608C2OQ1AxwCMCkzyRQZXfzUIdLE1O_pERKI8N8g5Ti4xXXQwygMspj6Wle6sF0__0u7mXKID1QTFboaWbqcZjMgfcC07RpklVK3jEQnYVhjCvf6RkmziTHBJ-Mkmdf-aVgIjj-2dTyjHe2OwnLj1a5sZYGXowbprnzjf2Rk4tPkplRkcVD04Uq6hgy1CRwuQzdgbz9A6-xYww.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Senior разработчик Python</b> | <a href="https://telegra.ph/Senior-razrabotchik-Python-12-02" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Смотреть вакансию</a><br/><br/>Формат: удалённо (Россия)<br/>ЗП: от 200 до 210 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Связаться с HR — <a href="https://t.me/HRbestsoft" target="_blank">@HRbestsoft</a><br/><br/>Проверить резюме на прохождение ИИ фильтров можно тут: <a href="https://updatecv.me/?utm_source=telegram" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">updatecv.me</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09FA4A1.png')"><b>🤡</b></i>18</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09FA4A3.png')"><b>🤣</b></i>7</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918F.png')"><b>👏</b></i>4</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918E.png')"><b>👎</b></i>2</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.69K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2477"><time datetime="2026-12-08T15:50:04+00:00" class="time">15:50</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2478" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ3OCwidCI6MTc5Nzg3NzM1OCwiaCI6IjQ0ZTViNjA4MTc3NDhlNTRiMCJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5240332698306422585 1220110035_460007225" href="https://t.me/pythonrabota/2478" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/p51ncR0CFKQhJXZ-kEP9u45P-MEcQz6rqd3aRqNbc0hgs7bmYDkd7sdGrt8hhuR2MY0ePqRv8kfk57bWDGt5RMltw7LW-FbpiP3WdIUtMwJCTEwH-ALqFM-cQgvR1bIM4XZTwKBaygyWbEkOGGCX69288BZ-tjNxWqTbReVKNiwgzlSbzaOauwIhhQyhhqc2Q1o9vT18I6SpqiKmE_CZ1EJr-BeQx1jXO-AZT5aa_c9P6pR1PLNCPsFB9V9IR0LovTZ7VTtgdZZ21aT9nI1tt6ctwSZD-fb0kSkidEu0UKSycqr0npSq14M-0X-aocQ7_nRTlNvyrbmKWqFkSHm8IQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python Backend Developer</b><br/><br/>Формат: удалённо<br/>Компания: STARTRIBE LTD.<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/6bece1db-fd85-40d1-b63a-b52385397fb9" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/6bece1db-fd85-40d1-b63a-b52385397fb9</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.6K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2478"><time datetime="2026-12-09T12:01:05+00:00" class="time">12:01</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2479" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ3OSwidCI6MTc5Nzg3NzM1OCwiaCI6IjZlODE3YzJiNDI3YzcwNjM0NCJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5240332698306422585 1220110035_460007225" href="https://t.me/pythonrabota/2479" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/fgKUj7Gnh46TI3x22Ux53NIJSKUb3xc-l7KZDr2wJ5FUgWgFshrQwE6zoyy3weKwzZZnBThtMAUoggJCBTI-bNSt8ajHYEbVKDMso7pWOZGWzK9rilCb1B9pNvS_DyeWD9nn0V5k4yRd-iPyo3mdX5ip3OPjdkBgPUvklcsPVfDj6MaFBqf5Ksh0Yoz8GzWA17BTgDiOPwos_A8afHwZ3D6rb8Rd6mv0DX_QuZWLkyZgG01c1qzb1hreDrNrC4VcPPmlb1YMEPwbVNmE7dxnnAx2lsFWuXgBtX1sC0j7jRUibPiNpcYV9SuZHN9FvMyRTI4ksqf7DTHluLNkrXO6Kg.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python Backend Developer</b><br/><br/>Формат: удалённо<br/>Компания: Джетлин<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/1ccb6aaa-eebb-4b90-a8e1-628a815cd280" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/1ccb6aaa-eebb-4b90-a8e1-628a815cd280</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918C.png')"><b>👌</b></i>8</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.81K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2479"><time datetime="2026-12-09T15:03:01+00:00" class="time">15:03</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2480" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4MCwidCI6MTc5Nzg3NzM1OCwiaCI6ImI0NWRhODAxZTc0M2QzYmJlMiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5240332698306422586 1220110035_460007226" href="https://t.me/pythonrabota/2480" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/pvkHHKHoZBIhlfTBtdxwUCQxpzNGOa8v_DLCFhITudbemcBbdROETSloFYC7Gq0KEXmkgPQ1J8eqAjAQs2ha9_n4X-catyMVvalISY_1kxVX9BQ7h2i1K66hWAYsUee8E-2bQBfFIarppw2LpwKufR3AZGzZA4Y2bWJgRMth57jJ1fAZpxSLRoqqu5SkGo8dFWzSzyBzBagxDrsvVndq4K3_7l770hvcBIjbcfLPAgoS9eAr4Mllj3wK5jnO1f2DzLcsAWxF2Sv1fvR8sgHKo94HMshGwPld0b1rDL-1Bpnc7HazwBSKaYf9seufO0QM3WhbQzRyIRlKuUpmwSscpQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python-разработчик Claude Code</b><br/><br/>Формат: удалённо (Россия)<br/>Компания: Yt Farm<br/>ЗП: от 100 до 150 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23junior">#junior</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/e9a9bc66-969a-46a1-9a93-7582cb26bc6b" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/e9a9bc66-969a-46a1-9a93-7582cb26bc6b</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918E.png')"><b>👎</b></i>13</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918D.png')"><b>👍</b></i>7</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.81K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2480"><time datetime="2026-12-10T15:37:01+00:00" class="time">15:37</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2481" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4MSwidCI6MTc5Nzg3NzM1OCwiaCI6IjBkNmUyZTc0YTQ1MzExYzQ0ZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5249056326640411607 1222141163_460006359" href="https://t.me/pythonrabota/2481" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/QyrfyDgQWXPnNsOypulJO01bz9av1gl7j2jgBGnqGYPm04SZg80tUXRnOw57A5m-o-H2qFFw4oMXx9KSRhnTV5VnrhjwpLQsOQXdEE6VVXkSloEuYP-gzZTlR5Akm0KG8M3onzxXJf4aRn6AoidVOI5aqhGoLNtpg75vT3COqZeXTcaS0daAdvl9sWvSXuEcmo4dfTvM05spNaKdoM8QlOIjM9DQ3mlZr_9lyMt2ZR4N2HqTg5TXkqJK9tUhqjox_RwF6YfesX-nRu4lcDVkCTek77yEyFSvvSIaFi03WgIvhmlM77-Vx4VEGNM91dPa8ddbSEZ_63Pxc1Eus2CC5Q.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Senior Python Developer</b><br/><br/>Формат: гибрид/офис (Москва)<br/>Компания: РТЛабс<br/>Полная занятость<br/><br/><a href="?q=%23office">#office</a> <a href="?q=%23hybrid">#hybrid</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/d827fb1b-12aa-4cfa-ab2f-0abda132f3c0" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/d827fb1b-12aa-4cfa-ab2f-0abda132f3c0</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918C.png')"><b>👌</b></i>5</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.45K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2481"><time datetime="2026-12-11T15:08:01+00:00" class="time">15:08</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2482" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4MiwidCI6MTc5Nzg3NzM1OCwiaCI6IjViN2E3ODczYWZhNjk3ZGExMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<span class="tgme_widget_message_forwarded_from_name"><span dir="auto"></span></span></div>
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><b>Подборка каналов по поиску работы в разных IT специализациях.</b><br/><br/><b>Удаленные вакансии: </b><a href="https://t.me/jobs404" target="_blank"><b>@jobs404</b></a><br/><br/>Вакансии по:<br/><br/><b>QA</b>: <a href="https://t.me/qajobsoffers" target="_blank">@qajobsoffers</a><br/><b>Python</b>: <a href="https://t.me/pypijob" target="_blank">@pypijob</a><br/><b>Java</b>: <a href="https://t.me/javaoffers" target="_blank">@javaoffers</a><br/><b>PHP</b>:<a href="https://t.me/rabotaphp" target="_blank">@rabotaphp</a><br/><b>GO</b>: <a href="https://t.me/jobgolang" target="_blank">@jobgolang</a><br/><b>QA</b>: <a href="https://t.me/jobforqa" target="_blank">@jobforqa</a><br/><b>C#</b>: <a href="https://t.me/rabotacschap" target="_blank">@rabotacschap</a><br/><b>Релокация</b>: <a href="https://t.me/relocatesme" target="_blank">@relocatesme</a><br/><b>PM</b>: <a href="https://t.me/projectmanagersjob" target="_blank">@projectmanagersjob</a><br/><b>Frontend</b>: <a href="https://t.me/rabotafrontend" target="_blank">@rabotafrontend</a><br/><br/><i>P.S во всех каналах можно связаться с HR в телеграме</i></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29DA4.png')"><b>❤</b></i>1</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.25K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2482"><time datetime="2026-12-12T15:14:52+00:00" class="time">15:14</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2483" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4MywidCI6MTc5Nzg3NzM1OCwiaCI6IjQ2NjY4YTI0MmE3MWJlZjM1YyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5249056326640411608 1222141163_460006360" href="https://t.me/pythonrabota/2483" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/Rw4efN_vD_ruAXWx2IpVIvCURW6e7AGSKteONpNActqRQ_ch7G-jWcn445d6RvQeuP81-fTM_2Cm46-omOWr8zKrEzaTnxFhG8JQFmotKrtueHn7XXBwLtO-PhYScSTVl4dMSG9nqb9i_9AVPp4jZoPA25Z4a_HeHnuhR2wCokja8A0Jh2MyFJyHY-Lzf0IVMFQgX9Uj9nsD0U1raXcDJ8FetmRbb_yk8yW8qsOa1BIbRv3dpX7wHaCjk827hTuwgRGG9OqpafesIhiW7mWD5gwil2WzALdrnfnWCNK_IGO1ocCY3LD0_PemsHTqoW2wdwfV3iKGHIZXW22QT-t1ZQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python Backend Developer</b><br/><br/>Формат: удалённо<br/>Компания: Miles&amp;Miles<br/>ЗП: до 240 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/b7469859-b255-4ddc-844d-f849a999326c" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/b7469859-b255-4ddc-844d-f849a999326c</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.37K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2483"><time datetime="2026-12-12T15:17:01+00:00" class="time">15:17</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2484" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4NCwidCI6MTc5Nzg3NzM1OCwiaCI6IjQ1NmUzYmY3ZGRiNzVmNjMzMiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+<div class="tgme_widget_message_forwarded_from accent_color">Forwarded from&nbsp;<span class="tgme_widget_message_forwarded_from_name"><span dir="auto"></span></span></div>
+
+<a class="tgme_widget_message_photo_wrap 5253608180225351763 1223200974_460005459" href="https://t.me/pythonrabota/2484" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/fQfbN2hqP2UIVXP0K46MxnUVtDlAmryqsWCIYcNlJN-Oc17GpQkfAM8oVV4E3bGJxg1-fzEp08ApQgi6WubfL3jKTL_AOvtTmmIcpFRLlaVYHZvhlu5uUVP-BZGNey-jIqbp0HsKxYSe9KBg_VqgueLebdgZjZfsKRUnCwV0VocaJmx_rB-q0caGcWli-oIucSRzAJfvWWIDPhN_bIIWigGhd7SHLYSZFdyC1JgWThrRL6nHOiscDg7zEEsu_hrGM6VJblpyU1Ol_gzpFC6Q1TvKyZm21YbpjPTXkwPZrzCZukpaEDbGzpSNcC7yvOYmRS8QyTQIjy8AIUv7bQxZmw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:56.25%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>DevOps Engineer / SRE (Cloud IaaS) </b>в <b>Gcore</b><br/><br/>Remote, Сербия или Кипр. Уровень Mid-Senior. Опыт от 4 лет.<br/><br/><b>Требования</b>: продакшен-опыт DevOps, SRE или инженера инфраструктуры, сильное администрирование Linux, практический опыт с OpenStack, Ansible и Terraform, хорошее знание сетей (TCP/IP, маршрутизация), KVM, Libvirt и QEMU, скрипты на Python и Bash, готовность к on-call. Плюсом будут Ceph, Puppet, Prometheus и Grafana, bare metal provisioning.<br/><br/><b>Стек</b>: Linux, OpenStack, Ansible, Terraform, KVM, QEMU, Ceph, Python, Bash, Prometheus, Grafana.<br/><br/><a href="https://gcore.com/" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Gcore</a> - международный провайдер облака и edge-инфраструктуры: 210+ edge-локаций и 50+ облачных регионов. <br/><br/><b>Откликнуться</b> <a href="https://jobs.smartrecruiters.com/Gcore/744000166695844" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">тут</a><br/><br/>У компании открыты и другие вакансии - <a href="https://careers.smartrecruiters.com/Gcore" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">посмотреть все позиции</a>.<br/><br/><a href="?q=%23devops">#devops</a> <a href="?q=%23sre">#sre</a> <a href="?q=%23linux">#linux</a> <a href="?q=%23serbia">#serbia</a> <a href="?q=%23remote">#remote</a> <a href="?q=%23itjobs">#itjobs</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918F.png')"><b>👏</b></i>7</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29DA4.png')"><b>❤</b></i>2</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.56K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2484"><time datetime="2026-12-12T15:45:25+00:00" class="time">15:45</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2485" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4NSwidCI6MTc5Nzg3NzM1OCwiaCI6IjQ5ZDNhOGYxZDAzNmQyNTdiYiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<div class="tgme_widget_message_text js-message_text" dir="auto">Если вы прям сейчас ищете удалёнку - посмотрите канал <a href="https://t.me/jobs404" target="_blank" rel="noopener">https://t.me/jobs404</a> - там выбранные вакансии чисто под валютную удалёнку</div><a class="tgme_widget_message_link_preview" href="https://t.me/jobs404">
+  <i class="link_preview_right_image" style="background-image:url('https://cdn4.telesco.pe/file/PBuOaN7PcVjUO0G2osDn_zP6g2xu7igZWPC7snghypr3-UajW44hs04WjYZa3hQY8UeSK1EBC6sVkAOReiIHxlI33vTzzYaZW7X9s3VyX5O_eas4KEsM7w1Gr8g0a5cO2ecmqBZ6LYZURAhnxvHMAzeZQAeYfysufFbGeMvvHhOKpsAbCoWy5WSDSIIbx030-un2ftR5Ff_S8BTGvjD1n1DQogVjJ3r7WqrFihaos2Xw-zzisAO4Vr28c6XA7eLDqi6xOsx0uTDah5vh3LN0_a2i8--Zl7qKNg6TnJg2olb1Ytttfvi6VZThVlWUsBNWdwLNTbTNt7YbAPzEsPvukg.jpg')"></i>
+  <div class="link_preview_site_name accent_color" dir="auto">Telegram</div>
+  
+  <div class="link_preview_title" dir="auto">404 jobs. Валютная удалёнка</div>
+  <div class="link_preview_description" dir="auto">Здесь вы найдете удаленные вакансии, вакансии в Сербии и с релокацией для IT специалистов.<br/><br/>Вакансии от 100+ зарубежных компаний с русскоговорящими фаундерами или командами. InDrive, Revolut, JetBrains и др. <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9299.png')"><b>💙</b></i></div>
+</a>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918F.png')"><b>👏</b></i>8</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.61K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2485"><time datetime="2026-12-13T15:04:25+00:00" class="time">15:04</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2486" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4NiwidCI6MTc5Nzg3NzM1OCwiaCI6ImQ1NTFhOGNhZDYxODBlMjcwMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5249056326640411612 1222141163_460006364" href="https://t.me/pythonrabota/2486" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/eWtHbcIkc7jz7zyxVMhLOZqVWYp8YVR2XpmOPYjCZVnYva70ppJH2kJf_dYOldcTpNmO3MGODmQLIkba_2DBb8lyT1wmlcySrEYzkl8NrNKzjzsotOkfHGW2eD84dkjMgeGHPS28W8ZGucW_ADp0sC65DiBBUmCe4eFg1gIZISmHpnr6r_bbQQoPJl-06lqzxuwN6ggGxuzowT4w_3qOB97Kr-6Z8sF8pehBcdBSzFYpP7F2C5VyWYAmv98MX1VARq_2IV3dRR1RdwjWy8dWJK-1T0DIbDWiKRIPZ-2-CcIZODJx-OZb1WPgfPzGNXUe6-vHMAZH0tjtPZ3wMJxsBA.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python-разработчик Senior</b> | <a href="https://telegra.ph/Python-razrabotchik-Senior-12-10" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Смотреть вакансию</a><br/><br/>Формат: удалённо (Москва)<br/>Компания: Арт-Финтех<br/>ЗП: до 250 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Связаться с HR — <a href="https://t.me/Oleghols" target="_blank">@Oleghols</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918C.png')"><b>👌</b></i>9</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E29DA4.png')"><b>❤</b></i>1</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.51K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2486"><time datetime="2026-12-14T15:32:01+00:00" class="time">15:32</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2487" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4NywidCI6MTc5Nzg3NzM1OCwiaCI6IjAzNzY0MTBiMjU2ZDExMGNmYSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5258109065433391858 1224248918_460006130" href="https://t.me/pythonrabota/2487" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/gIpCIh1DY0AajCFr9QjsJsMM_lmgF_qm3nGWgZaiBHtbqny6jFQIGREhM0IXgMoXxGGrV7F0bNuPEVQnYe6t3Xclrd0T3GIE99gQojYgf-J4S0_8DIuM-alxSI3lavnvb59s7ynSWDT4iT-ltfGOi_GBo9d-e2qNi3y3hSFaUJUnB1EEfsjzzBtfn2_O6bRjCZa7YwfRJl-8QW4p1HJULkQSuVSPUfLxD48tw5IZQRyGY9DC46qxofJNKG95v3buDv_i132qLucBP--rYXqNtX_kK8kEjtptIfu7YLGDWsIXk8PymEYMUchSdJm4ulgXitS2cZ-H_tOomqZsu80miw.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Python-разработчик</b><br/><br/>Формат: удалённо<br/>Компания: IT_One<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/99b6d184-2d21-4fe9-ab90-6c312e511353" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/99b6d184-2d21-4fe9-ab90-6c312e511353</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918C.png')"><b>👌</b></i>6</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918E.png')"><b>👎</b></i>3</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.47K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2487"><time datetime="2026-12-15T15:12:01+00:00" class="time">15:12</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2488" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ4OCwidCI6MTc5Nzg3NzM1OCwiaCI6ImU3YmUzMzdmODcwODc5NTUwZiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5258109065433391859 1224248918_460006131" href="https://t.me/pythonrabota/2488" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/BOBhRp5EChT0ADFI8GcLZl804wEVqDPK0vWVsJD0H7_E1OtXfzWVw_-gZ5C2g_5BNPiW1APvfw2V6JvHoyg62ju0Iq2ZQ5Y2H6Q-ZJ3hixgRoqbPC8A8nxcXeMp_9kVTNSYr4h9lJ2M0nb10j-m2KMk0bTp1F7bO5s03g0EkGAzZ5i_Q2vV0axw6iirYhwgWSGnKW17zVea52mtdnmKZ0aNqzUvvo3fl7EVWI-2RI3dJl3ayxnW5oKxG4TSwQcRGuCNy_R0NzheXDb8jjxLyNSIBwlgSKIHBawZCT1JU8mIRJpNmN25XeqR2Q3KSMaoTfO4NrZMgciSJ-Cpz83OO6g.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Senior Python Developer</b><br/><br/>Формат: удалённо<br/>Компания: METASCAN<br/>ЗП: от 250 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/64d81972-77aa-4b72-a52d-50efb051bbe9" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/64d81972-77aa-4b72-a52d-50efb051bbe9</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918D.png')"><b>👍</b></i>7</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.36K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2488"><time datetime="2026-12-16T15:06:01+00:00" class="time">15:06</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2490" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5MCwidCI6MTc5Nzg3NzM1OCwiaCI6IjI5NjJmYTA3NzQ3ZDE1NTA0MiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5269769871577261016 1226963911_460006360" href="https://t.me/pythonrabota/2490" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/EqjqF_FH7naGOGUJz2j9W6BrKbzICaWe7k7favkaNH6dEDFPCgOTjE2T48w5ZqoJghf1aeLC1paSQJqYQ2pQniJImzfBuoAUhB2KCrqZJdFv7ifXPZ-MObZKFjgJaRA1agSsHWM0rVV852gdoG2sMXek1ffT0pv2RcYQdRMALTH-anJ5zAIiX7DJXeDE4LJ6vinWh58IKRz50PXuxv80AQS038cpcIzFOBPnE0E6wk94zf2KowSh1Y9rHCJZtz7nRN4qrfmEEU4MsvncV5DJ7HVw5kl_H1Plbt1u8kYiQxArotPTWkhjRPIqy8HXFxR0N4tJTM_kVdseEVM6v3JtaQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:56.25%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09FA9BA.png')"><b>🩺</b></i> МОК-СОБЕСЕДОВАНИЕ + ПРОЖАРКА РЕЗЮМЕ | Покажем, почему тебя не берут<br/></b><br/>Бывает, что на техсобесы зовут, а оффер уходит другому. А бывает, что резюме отсеивают ещё до первого звонка<br/><br/><b>В </b><a href="https://shortcut.education/?utm_source=telegram&amp;amp;utm_medium=influence&amp;amp;utm_campaign=CVOffer_hr__python_12_17_2026&amp;amp;utm_content=pythonrabota" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>ШОРТКАТ</b></a><b> проверяем и то и другое за один чекап ↓<br/></b><br/><b><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/31E283A3.png')"><b>1️⃣</b></i> Мок-собеседование с ментором из бигтеха<br/></b>Час 1:1 с вопросами и задачами по Python, как на настоящем собесе. В конце получишь развёрнутый фидбек: какой у тебя реальный грейд и что стоит подтянуть<br/><br/><b><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/32E283A3.png')"><b>2️⃣</b></i> Прожарка резюме от HR<br/></b>Дальше HR проверяет, считывается ли этот грейд из резюме. Разбирает его по 6 критериям отбора и показывает, что переписать<br/><br/><i><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/E28FB3.png')"><b>⏳</b></i> Мок стоит 2 000 ₽, а прожарку дарим только до 20 декабря<br/></i><br/>Переходи в бота, чтобы оставить заявку ↓<br/><a href="https://t.me/shortcut_py_bot?start=CVOffer_hr_python_pythonrabota_12_17_2026" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);"><b>@shortcut_py_bot</b></a><br/><br/>*<i>В связи с техническими неполадками в работе бота публикуем пост повторно. Если в прошлый раз у вас не получилось зарегистрироваться, теперь можно попробовать снова</i><br/><br/>Реклама.<br/><a href="https://ord.vk.com/adv_info?erid=2Vtzqw8Sdtt" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">О рекламодателе.</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918D.png')"><b>👍</b></i>1</span><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09FA494.png')"><b>🤔</b></i>1</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.33K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2490"><time datetime="2026-12-17T13:19:04+00:00" class="time">13:19</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2491" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5MSwidCI6MTc5Nzg3NzM1OCwiaCI6IjQ4ZjM4YzU4ZTllZDNkYWE2OSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5258109065433391860 1224248918_460006132" href="https://t.me/pythonrabota/2491" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/CWtf6BhrFo9SlAQcieMRsZs8Oa45PVja4mOGZG3ZEMnDOgiUF5cLasdd-dlavI61ad_XX3VpaT6gSiQ6U0MwcxsCtF3cjg6mcrZBieOPeob-ir_UQZaijkyQrgXx0cha2IJLjpp4RmlQbEwOfxbFT3K9LpSCpzzTl_JYcP41XnMBQuUqrAwZ2fq5Px4CPm2Qmx4NJKFsCYCh4Oa56YkHJZWsclLO8H7jCilXlUv2DvoK6rdG34fLT2rfYt_dzTnfJZ7Ae1tNtJFy8b7JT9euwzxvG24ZlFVh9VE7k-db4PHvzNHDemgK6NWqQ5p_6L-B8CZeI0ZfsMS6yAf4OhQbUQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Mid-Level Python Developer</b> | <a href="https://telegra.ph/Mid-Level-Python-Developer-12-13" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Смотреть вакансию</a><br/><br/>Формат: удалённо<br/>Компания: AXIOM Pro<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Связаться с HR — <a href="https://t.me/valeria_axiom" target="_blank">@valeria_axiom</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918C.png')"><b>👌</b></i>9</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.34K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2491"><time datetime="2026-12-17T15:26:01+00:00" class="time">15:26</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2492" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5MiwidCI6MTc5Nzg3NzM1OCwiaCI6ImMyMjJhNTBkMjRjOTI0YWVmYyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5272021671390945953 1227488199_460006049" href="https://t.me/pythonrabota/2492" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/XVZPKAAL8jpIFu2fV4Yo_UEwo23_AfTjHIGZQDgJy9lPayG5hzFpHtqXNYMMvjuyG9eb67u9-F507411GuMWjH9AaKorV51JK2CULozvHSRZuTDLFqM5sHvo1jbD2hzyA1Drwb-ZsL2yLDAZw6pLfuh3XrreGtdMrQUirIWjjmsFOqKoEs3QzwhazUTd6Tmz8vcx9zQUtKTA_0KQOD6UkPxE1MaHzd-t13zMdSZ45tW8lmc6sTArRT9ld80mU8JSh9gs2l8cre4xAtwRRC3YUCjmirgPvNhCLkltejEKFNzSXiQSd5X3b-dnDjJtT5RoJlYFmvV1ClM87aCUtw85vQ.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Middle Python Developer</b> | <a href="https://telegra.ph/Middle-Python-Developer-12-17" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">Смотреть вакансию</a><br/><br/>Формат: удалённо (РФ)<br/>Компания: Veltrix Digital<br/>ЗП: от 200 до 280 тыс руб<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Связаться с HR — <a href="https://t.me/max_max_maaax" target="_blank">@max_max_maaax</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918D.png')"><b>👍</b></i>6</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">1.08K</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2492"><time datetime="2026-12-19T15:25:05+00:00" class="time">15:25</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2493" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5MywidCI6MTc5Nzg3NzM1OCwiaCI6Ijk2MDFmZDhjMzFjNzQ5YzVmMyJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<div class="tgme_widget_message_text js-message_text" dir="auto">Если вы прям сейчас ищете удалёнку - посмотрите канал <a href="https://t.me/jobs404" target="_blank" rel="noopener">https://t.me/jobs404</a> - там выбранные вакансии чисто под валютную удалёнку</div><a class="tgme_widget_message_link_preview" href="https://t.me/jobs404">
+  <i class="link_preview_right_image" style="background-image:url('https://cdn4.telesco.pe/file/R3H6KBBtdRhs4OWH7MPjYTuZ1tRXakVxv2agDmwJRXF23JrCH6Q8APUVW48zoeuOAVSRQIJTVQB-W0Ndg2r-AtoykHEKu5xzFE19DAb-0zOU8U8mBhcPgbat3cm1G9eBopl5gtqZY1hI56de0XPj4Vmx5b_07mEr828gBmX0raSfiERvi5enH4LBmLFzwKm0iSUxrZXlWs5kufJzaMOMKK7nhYWSx7XTvc57DJhU61p4T04hy_AXC1tq9J3zpqBaiIZgyik3skYQrTWKH86rzr5927stB1Qs6AgD80xqoQq9hcgDOotoxuBYKrDtsDjHbZvsHMqpSe6FNNInFIMajA.jpg')"></i>
+  <div class="link_preview_site_name accent_color" dir="auto">Telegram</div>
+  
+  <div class="link_preview_title" dir="auto">404 jobs. Валютная удалёнка</div>
+  <div class="link_preview_description" dir="auto">Здесь вы найдете удаленные вакансии, вакансии в Сербии и с релокацией для IT специалистов.<br/><br/>Вакансии от 100+ зарубежных компаний с русскоговорящими фаундерами или командами. InDrive, Revolut, JetBrains и др. <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F9299.png')"><b>💙</b></i></div>
+</a>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">943</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2493"><time datetime="2026-12-20T15:03:52+00:00" class="time">15:03</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2494" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5NCwidCI6MTc5Nzg3NzM1OCwiaCI6ImRiMDA4ODQ4MzQxYTg1NmNjYiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5272021671390945957 1227488199_460006053" href="https://t.me/pythonrabota/2494" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/OWYDl9nIc9iwGMDGgnubgY51Mr9RLg0EgJCupeo09vdnR_m3AyW02b6Qdbgm6iNoKd0uJEZQcQvRPV8g6tfil9DJ-w-s7MpeKG_3zPAJD11sWS6tVCqg08B9hJpnm1nxwY5kTtnEmssToEVXQOZwDmjxbQhukMF98aku0CEoBAm3c7_B4f_COBrBHfbZZaRpuZFPwNn3ACuQKiQXZcohB8QNZ82DKhwI0rayW9UNl6HgiHAB1iv-5VdhAvlu2dXUPIDCPGsvPjTZVT87QJey6fznjHzuchLrxQbaUp8009kaBuC65nMkW_oklte2Jgn2h8_goRC2KqqqhqaOO9vpqA.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Data Engineer Python Developer</b><br/><br/>Формат: офис/гибрид/удалённо (Москва)<br/>Компания: SM Lab<br/>Полная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23office">#office</a> <a href="?q=%23hybrid">#hybrid</a> <a href="?q=%23middle">#middle</a> <a href="?q=%23fulltime">#fulltime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/8566a7ba-9d0d-498a-b812-e4cf3e64f795" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/8566a7ba-9d0d-498a-b812-e4cf3e64f795</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918F.png')"><b>👏</b></i>8</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">977</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2494"><time datetime="2026-12-20T15:24:04+00:00" class="time">15:24</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2495" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5NSwidCI6MTc5Nzg3NzM1OCwiaCI6IjY3NWZiMWM4OTJmMWM1YmIyNiJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<div class="tgme_widget_message_text js-message_text" dir="auto"><b>Подборка каналов по поиску работы в разных IT специализациях.</b><br/><br/><b>Удаленные вакансии: </b><a href="https://t.me/jobs404" target="_blank"><b>@jobs404</b></a><br/><br/>Вакансии по:<br/><br/><b>QA</b>: <a href="https://t.me/qajobsoffers" target="_blank">@qajobsoffers</a><br/><b>Python</b>: <a href="https://t.me/pypijob" target="_blank">@pypijob</a><br/><b>Java</b>: <a href="https://t.me/javaoffers" target="_blank">@javaoffers</a><br/><b>PHP</b>:<a href="https://t.me/rabotaphp" target="_blank">@rabotaphp</a><br/><b>GO</b>: <a href="https://t.me/jobgolang" target="_blank">@jobgolang</a><br/><b>QA</b>: <a href="https://t.me/jobforqa" target="_blank">@jobforqa</a><br/><b>C#</b>: <a href="https://t.me/rabotacschap" target="_blank">@rabotacschap</a><br/><b>Релокация</b>: <a href="https://t.me/relocatesme" target="_blank">@relocatesme</a><br/><b>PM</b>: <a href="https://t.me/projectmanagersjob" target="_blank">@projectmanagersjob</a><br/><b>Frontend</b>: <a href="https://t.me/rabotafrontend" target="_blank">@rabotafrontend</a><br/><br/><i>P.S во всех каналах можно связаться с HR в телеграме</i></div>
+<div class="tgme_widget_message_reactions js-message_reactions"><span class="tgme_reaction"><i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F918F.png')"><b>👏</b></i>3</span></div><div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">735</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2495"><time datetime="2026-12-21T10:25:01+00:00" class="time">10:25</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="pythonrabota/2496" data-view="eyJjIjotMTMwNTc2NjUyMywicCI6MjQ5NiwidCI6MTc5Nzg3NzM1OCwiaCI6IjViOWMwMjA5Njc5MTIzZmNlZSJ9">
+  <div class="tgme_widget_message_user"><a href="https://t.me/pythonrabota"><i class="tgme_widget_message_user_photo bgcolor5" data-content="P"><img src="https://cdn4.telesco.pe/file/GCwMJRH10R4dBF47Q_SHQXPih_wGTXAPmNuT6W2k4Hvs73yZe6cSUOnFdhF0HyHznfvYgLgzytifLlBpZxZn8IsB-LVfN-UwavisM0-WV7LyYUfdTJ5eaodRXYcMhwi023ctnjPtn9-wzv8--Yii18YeAtNZAlEqJHZHFTarqsfixWUjXm1Kpmf16-gIo7-VyQXGk8y4JV-lW-W1Ft0broRQ3MUUMwpeJpA0OFAtWH-0lR0XeP3VQyEITsVx_MSyuhMoknfyRsdQ5XSxVK6CzXM2C60I7a0urW4xPfArg16Nwj0Tue4qMNaPCLStC1kmiYiSyTdebmIDPS9t7bfWwg.jpg"></i></a></div>
+  <div class="tgme_widget_message_bubble">
+    
+        <i class="tgme_widget_message_bubble_tail">
+      <svg class="bubble_icon" width="9px" height="20px" viewBox="0 0 9 20">
+        <g fill="none">
+          <path class="background" fill="#ffffff" d="M8,1 L9,1 L9,20 L8,20 L8,18 C7.807,15.161 7.124,12.233 5.950,9.218 C5.046,6.893 3.504,4.733 1.325,2.738 L1.325,2.738 C0.917,2.365 0.89,1.732 1.263,1.325 C1.452,1.118 1.72,1 2,1 L8,1 Z"></path>
+          <path class="border_1x" fill="#d7e3ec" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0 L9,0 L9,20 L7,20 L7,20 L7.002,18.068 C6.816,15.333 6.156,12.504 5.018,9.58 C4.172,7.406 2.72,5.371 0.649,3.475 C-0.165,2.729 -0.221,1.464 0.525,0.649 C0.904,0.236 1.439,0 2,0 Z"></path>
+          <path class="border_2x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.5 L9,0.5 L9,20 L7.5,20 L7.5,20 L7.501,18.034 C7.312,15.247 6.64,12.369 5.484,9.399 C4.609,7.15 3.112,5.052 0.987,3.106 C0.376,2.547 0.334,1.598 0.894,0.987 C1.178,0.677 1.579,0.5 2,0.5 Z"></path>
+          <path class="border_3x" d="M9,1 L2,1 C1.72,1 1.452,1.118 1.263,1.325 C0.89,1.732 0.917,2.365 1.325,2.738 C3.504,4.733 5.046,6.893 5.95,9.218 C7.124,12.233 7.807,15.161 8,18 L8,20 L9,20 L9,1 Z M2,0.667 L9,0.667 L9,20 L7.667,20 L7.667,20 L7.668,18.023 C7.477,15.218 6.802,12.324 5.64,9.338 C4.755,7.064 3.243,4.946 1.1,2.983 C0.557,2.486 0.52,1.643 1.017,1.1 C1.269,0.824 1.626,0.667 2,0.667 Z"></path>
+        </g>
+      </svg>
+    </i>
+    <div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/pythonrabota"><span dir="auto">Python работа</span></a></div>
+
+
+<a class="tgme_widget_message_photo_wrap 5272021671390945954 1227488199_460006050" href="https://t.me/pythonrabota/2496" style="width:800px;background-image:url('https://cdn4.telesco.pe/file/mYF0aZApCi61qlGw0T_2Gs6GpK-VkM_HHqf3x55alq3lYKeYHL-6NSGnrVB_TjO-LdMymX2l5IgxOUYVS9lvUnGju3W3P2UXYUm4v-f_yhx2TiEORtGlqMGADhyfE0c89Si-eYVrMxNo7BFUePx-cneRkS4pnhEwswvyOfa4uQ0APIEIOMOIsmwvoy9iCtA_YdKVeNLQ128MeJCeaEig2MZBrhSV6ziHhtTdd_WLQZeLa51ZnDwpitdnZ9oB4hVyoBf2-L7aX7lPjEswFQRgd-_PzqUC_YbOG-mMSTQguwPjSshz2pH35YPAhGL2Xv-I28kXF3sJWcdunHvtX2dqzg.jpg')">
+  <div class="tgme_widget_message_photo" style="padding-top:55.5%"></div>
+</a><div class="tgme_widget_message_text js-message_text" dir="auto"><b>Junior Python Developer</b><br/><br/>Формат: удалённо<br/>Компания: Мегасклад<br/>ЗП: от 50 до 65 тыс руб<br/>Частичная занятость<br/><br/><a href="?q=%23remote">#remote</a> <a href="?q=%23junior">#junior</a> <a href="?q=%23parttime">#parttime</a><br/><br/>Откликнуться: <a href="https://talanto.work/jobs/bd004eef-6cff-47ba-9bf2-264d8082b5e1" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">https://talanto.work/jobs/bd004eef-6cff-47ba-9bf2-264d8082b5e1</a><br/><br/>Все удалённые вакансии вот тут: <a href="https://t.me/jobs404" target="_blank" rel="noopener" onclick="return confirm('Open this link?\n\n'+this.href);">@jobs404</a></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+  
+  <div class="tgme_widget_message_info short js-message_info">
+    <span class="tgme_widget_message_views">515</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/pythonrabota/2496"><time datetime="2026-12-21T15:31:01+00:00" class="time">15:31</time></a></span>
+  </div>
+</div>
+  </div>
+  
+</div></div>
+    </section>
+  </div>
+</main>
+    <script src="//telegram.org/js/jquery.min.js"></script>
+    <script src="//telegram.org/js/jquery-ui.min.js"></script>
+    <script src="//telegram.org/js/tgwallpaper.min.js?3"></script>
+<script src="//telegram.org/js/tgsticker.js?32"></script>
+
+    <script src="//telegram.org/js/widget-frame.js?68"></script>
+    <script src="//telegram.org/js/telegram-web.js?14"></script>
+    <script>TWeb.init();
+</script>
+    
+  </body>
+</html>
+<!-- page generated in 251.97ms -->

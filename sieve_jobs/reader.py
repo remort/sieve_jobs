@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+
+from .fetcher import TelegramWebFetcher
+from .models import ChannelMessage
+from .parser import parse_channel_page
+
+ParserFunction = Callable[[str], list[ChannelMessage]]
+
+
+class ChannelReader:
+    def __init__(
+        self,
+        fetcher: TelegramWebFetcher,
+        *,
+        parser: ParserFunction = parse_channel_page,
+    ) -> None:
+        self._fetcher = fetcher
+        self._parser = parser
+
+    def fetch_page(
+        self, username: str, *, before: int | None = None
+    ) -> list[ChannelMessage]:
+        html = self._fetcher.fetch_page(username, before=before)
+        return self._parser(html)
+
+    def iter_history(
+        self,
+        username: str,
+        *,
+        before: int | None = None,
+        max_pages: int | None = None,
+    ) -> Iterator[list[ChannelMessage]]:
+        if max_pages is not None and max_pages <= 0:
+            return
+
+        cursor = before
+        pages_read = 0
+
+        while max_pages is None or pages_read < max_pages:
+            messages = self.fetch_page(username, before=cursor)
+            if not messages:
+                break
+
+            min_id = min(message.message_id for message in messages)
+            if cursor is not None and min_id >= cursor:
+                break
+
+            yield messages
+            pages_read += 1
+            cursor = min_id
