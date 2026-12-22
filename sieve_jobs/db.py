@@ -6,6 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 VALID_POST_STATUSES = frozenset({"sent", "skipped", "failed"})
+VALID_FILTER_CATEGORIES = frozenset(
+    {"vacancy", "resume", "ad", "commercial_offer", "other"}
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS source_state (
@@ -21,6 +24,7 @@ CREATE TABLE IF NOT EXISTS published_posts (
     status TEXT NOT NULL,
     target_message_id INTEGER,
     error TEXT,
+    filter_category TEXT,
     created_at TEXT NOT NULL,
     published_at TEXT,
     PRIMARY KEY (source, source_message_id)
@@ -47,8 +51,22 @@ def connect_db(path: str | Path) -> sqlite3.Connection:
     return connection
 
 
+def _migrate_published_posts(connection: sqlite3.Connection) -> None:
+    columns = {
+        row[1]
+        for row in connection.execute("PRAGMA table_info(published_posts)").fetchall()
+    }
+    if "filter_category" in columns:
+        return
+
+    connection.execute(
+        "ALTER TABLE published_posts ADD COLUMN filter_category TEXT"
+    )
+
+
 def init_db(connection: sqlite3.Connection) -> None:
     connection.executescript(SCHEMA)
+    _migrate_published_posts(connection)
     connection.commit()
 
 
@@ -117,11 +135,17 @@ def upsert_published_post(
     status: str,
     target_message_id: int | None = None,
     error: str | None = None,
+    filter_category: str | None = None,
     created_at: str | None = None,
     published_at: str | None = None,
 ) -> None:
     if status not in VALID_POST_STATUSES:
         raise ValueError(f"invalid post status: {status!r}")
+    if (
+        filter_category is not None
+        and filter_category not in VALID_FILTER_CATEGORIES
+    ):
+        raise ValueError(f"invalid filter category: {filter_category!r}")
 
     timestamp = created_at if created_at is not None else utc_now_iso()
     connection.execute(
@@ -133,15 +157,17 @@ def upsert_published_post(
             status,
             target_message_id,
             error,
+            filter_category,
             created_at,
             published_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source, source_message_id) DO UPDATE SET
             content_hash = excluded.content_hash,
             status = excluded.status,
             target_message_id = excluded.target_message_id,
             error = excluded.error,
+            filter_category = excluded.filter_category,
             published_at = excluded.published_at
         """,
         (
@@ -151,6 +177,7 @@ def upsert_published_post(
             status,
             target_message_id,
             error,
+            filter_category,
             timestamp,
             published_at,
         ),

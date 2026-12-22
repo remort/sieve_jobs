@@ -186,6 +186,40 @@ def test_prepare_message_rejects_too_small_limit() -> None:
         prepare_message(message, max_length=5)
 
 
+def test_prepare_message_appends_category_before_original_link() -> None:
+    message = ChannelMessage(
+        source="demo",
+        message_id=4,
+        kind=MessageKind.POST,
+        published_at=None,
+        text_html="<b>Hello</b>",
+    )
+
+    prepared = prepare_message(message, category="vacancy")
+
+    assert prepared.text == (
+        '<b>Hello</b>\n\nКатегория: vacancy\n\n'
+        '<a href="https://t.me/demo/4">Оригинал · @demo</a>'
+    )
+
+
+def test_truncates_long_post_with_category_and_keeps_original_link() -> None:
+    message = ChannelMessage(
+        source="demo",
+        message_id=5,
+        kind=MessageKind.POST,
+        published_at=None,
+        text_html="<b>" + "a" * 5000 + "</b>",
+    )
+
+    prepared = prepare_message(message, category="resume")
+
+    content = visible_text(prepared.text)
+    assert len(content) == MAX_MESSAGE_LENGTH
+    assert "\n\nКатегория: resume\n\n" in content
+    assert content.endswith("\n\nОригинал · @demo")
+
+
 def test_prepare_message_for_empty_sanitized_body_keeps_original_link() -> None:
     message = ChannelMessage(
         source="demo",

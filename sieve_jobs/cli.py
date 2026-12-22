@@ -8,9 +8,16 @@ import sys
 
 from . import __version__
 from .bot_api import TelegramBotClient
-from .config import BOT_TOKEN_ENV, Config, ConfigError, load_config
+from .config import (
+    BOT_TOKEN_ENV,
+    FILTER_API_KEY_ENV,
+    Config,
+    ConfigError,
+    load_config,
+)
 from .db import connect_db, init_db
 from .fetcher import TelegramWebFetcher
+from .filtering import GroqClassifier
 from .logging_config import configure_logging
 from .processor import PassResult, process_pass, run_poll
 from .reader import ChannelReader
@@ -98,6 +105,19 @@ def build_publisher(config: Config) -> TelegramBotClient:
     return TelegramBotClient(config.bot_token)
 
 
+def build_classifier(config: Config) -> GroqClassifier | None:
+    if config.filter_mode == "off":
+        return None
+    if config.filter_api_key is None:
+        raise ConfigError(f"environment variable {FILTER_API_KEY_ENV} is not set")
+
+    return GroqClassifier(
+        config.filter_api_key,
+        base_url=config.filter_base_url,
+        model=config.filter_model,
+    )
+
+
 def render_result(result: PassResult) -> str:
     if result.dry_run:
         lines = ["Sieve Jobs dry-run plan"]
@@ -106,6 +126,13 @@ def render_result(result: PassResult) -> str:
             for planned in source_result.planned_posts:
                 lines.append(
                     f"  {planned.source}/{planned.message_id}: {planned.preview}"
+                )
+            for filtered in source_result.filtered_posts:
+                lines.append(
+                    f"  {filtered.source}/{filtered.message_id}: would filter "
+                    f"category={filtered.category} "
+                    f"confidence={filtered.confidence:.2f} "
+                    f"reason={filtered.reason}"
                 )
             if source_result.initialized_id is not None:
                 lines.append(
@@ -121,7 +148,7 @@ def render_result(result: PassResult) -> str:
 
         lines.append(
             f"summary: planned={result.planned} skipped={result.skipped} "
-            f"failed={result.failed}"
+            f"failed={result.failed} filtered={result.filtered}"
         )
         return "\n".join(lines)
 
@@ -130,7 +157,8 @@ def render_result(result: PassResult) -> str:
     for source_result in result.source_results:
         line = (
             f"  {source_result.source}: published={source_result.published} "
-            f"skipped={source_result.skipped} failed={source_result.failed}"
+            f"skipped={source_result.skipped} failed={source_result.failed} "
+            f"filtered={source_result.filtered}"
         )
         if source_result.initialized_id is not None:
             line += f" initialized={source_result.initialized_id}"
@@ -140,7 +168,7 @@ def render_result(result: PassResult) -> str:
 
     lines.append(
         f"summary: published={result.published} skipped={result.skipped} "
-        f"failed={result.failed}"
+        f"failed={result.failed} filtered={result.filtered}"
     )
     return "\n".join(lines)
 
@@ -150,6 +178,7 @@ def _run_poll(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
+    classifier: GroqClassifier | None,
     *,
     dry_run: bool,
 ) -> int:
@@ -159,6 +188,7 @@ def _run_poll(
             config=config,
             reader=reader,
             publisher=publisher,
+            classifier=classifier,
             dry_run=dry_run,
             on_pass=lambda result: print(render_result(result), flush=True),
         )
@@ -182,6 +212,7 @@ def _run(args: argparse.Namespace) -> int:
         init_db(connection)
         reader = build_reader(config)
         publisher = None if args.dry_run else build_publisher(config)
+        classifier = build_classifier(config)
 
         if args.command == "poll":
             return _run_poll(
@@ -189,6 +220,7 @@ def _run(args: argparse.Namespace) -> int:
                 config,
                 reader,
                 publisher,
+                classifier,
                 dry_run=args.dry_run,
             )
 
@@ -197,6 +229,7 @@ def _run(args: argparse.Namespace) -> int:
             config=config,
             reader=reader,
             publisher=publisher,
+            classifier=classifier,
             dry_run=args.dry_run,
             force_backfill=args.command == "backfill",
         )
@@ -213,6 +246,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         return _run(args)
+    except KeyboardInterrupt:
+        logger.info("interrupted")
+        return 0
     except ConfigError as exc:
         logger.error("configuration error: %s", exc)
         return 2

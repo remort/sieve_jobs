@@ -5,8 +5,9 @@ from typing import Any
 
 import sieve_jobs.cli as cli_module
 from sieve_jobs.cli import main
-from sieve_jobs.config import BOT_TOKEN_ENV
+from sieve_jobs.config import BOT_TOKEN_ENV, FILTER_API_KEY_ENV
 from sieve_jobs.fetcher import FetchError
+from sieve_jobs.filtering import ClassificationResult
 from sieve_jobs.models import ChannelMessage, MessageKind
 
 
@@ -296,3 +297,82 @@ def test_once_publishes_planned_posts_with_stub_sender(
     assert "Оригинал" in sender.calls[0]["text"]
     output = capsys.readouterr().out
     assert "pythonrabota: published=1 skipped=0 failed=0" in output
+
+
+def test_dry_run_shows_posts_that_would_be_filtered(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-test")
+    config_path = write_config(tmp_path)
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8")
+        .replace("initial_mode: new_only", "initial_mode: backfill")
+        + 'filter_mode: "enforce"\n',
+        encoding="utf-8",
+    )
+
+    class StubClassifier:
+        def classify(self, text_html: str) -> ClassificationResult:
+            return ClassificationResult(
+                category="resume",
+                confidence=0.94,
+                reason="соискатель ищет работу",
+            )
+
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader(
+            {
+                "pythonrabota": [
+                    ChannelMessage(
+                        source="pythonrabota",
+                        message_id=1,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html="<b>ищу работу</b>",
+                    )
+                ],
+                "devs_it": [],
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "build_classifier",
+        lambda config: StubClassifier(),
+    )
+
+    code = main(["--config", str(config_path), "--dry-run", "once"])
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "pythonrabota/1: would filter category=resume" in output
+    assert "confidence=0.94" in output
+    assert "соискатель ищет работу" in output
+    assert "summary: planned=0 skipped=1 failed=0 filtered=1" in output
+
+
+def test_ctrl_c_is_handled_without_traceback(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader({}),
+    )
+
+    def interrupt_pass(**kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli_module, "process_pass", interrupt_pass)
+    config_path = write_config(tmp_path)
+
+    code = main(["--config", str(config_path), "--dry-run", "once"])
+
+    assert code == 0

@@ -21,6 +21,7 @@ from sieve_jobs.db import (
     update_source_cursor,
 )
 from sieve_jobs.fetcher import FetchError
+from sieve_jobs.filtering import ClassificationError, ClassificationResult
 from sieve_jobs.models import ChannelMessage, MessageKind
 from sieve_jobs.processor import PassResult, process_pass, run_poll
 
@@ -141,6 +142,8 @@ def make_config(
     initial_mode: str = "new_only",
     backfill_posts: int = 2,
     poll_interval_sec: float = 30.0,
+    filter_mode: str = "off",
+    filter_api_key: str | None = None,
 ) -> Config:
     return Config(
         target_channel="@target",
@@ -151,7 +154,34 @@ def make_config(
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token="secret-token",
+        filter_mode=filter_mode,
+        filter_api_key=filter_api_key,
     )
+
+
+class FakeClassifier:
+    def __init__(
+        self,
+        outcomes: list[ClassificationResult | Exception] | None = None,
+        *,
+        default: ClassificationResult | Exception | None = None,
+    ) -> None:
+        self.outcomes = list(outcomes or [])
+        self.default = default
+        self.calls: list[str] = []
+
+    def classify(self, text_html: str) -> ClassificationResult:
+        self.calls.append(text_html)
+        outcome = self.outcomes.pop(0) if self.outcomes else self.default
+        if outcome is None:
+            return ClassificationResult(
+                category="vacancy",
+                confidence=0.95,
+                reason="работодатель",
+            )
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
 
 
 def sent_message_ids(sender: FakeSender) -> list[int]:
@@ -647,3 +677,331 @@ def test_run_poll_runs_pass_and_sleeps_for_interval(
     assert passes[0].source_results[0].initialized_id == 11
     assert sleeps == [30.0]
     assert sender.calls == []
+
+
+def test_filter_mode_off_does_not_call_classifier(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [ClassificationResult("resume", 0.95, "резюме")]
+    )
+    reader = FakeReader({source: [make_message(source, 2)]})
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(tmp_path, filter_mode="off"),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert classifier.calls == []
+    assert sent_message_ids(sender) == [2]
+    assert "Категория:" not in sender.calls[0]["text"]
+    row = connection.execute(
+        """
+        SELECT status, filter_category
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["status"] == "sent"
+    assert row["filter_category"] is None
+
+
+def test_filter_mode_shadow_saves_category_and_publishes_resume(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [ClassificationResult("resume", 0.93, "соискатель")]
+    )
+    reader = FakeReader({source: [make_message(source, 2)]})
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="shadow",
+            filter_api_key="gsk-test",
+        ),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert len(classifier.calls) == 1
+    assert sent_message_ids(sender) == [2]
+    assert "Категория: resume" in sender.calls[0]["text"]
+    assert result.published == 1
+    assert result.filtered == 0
+    row = connection.execute(
+        """
+        SELECT status, filter_category
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["status"] == "sent"
+    assert row["filter_category"] == "resume"
+    assert get_source_states(connection) == {source: 2}
+
+
+def test_filter_mode_shadow_classifier_error_does_not_block_publish(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier([ClassificationError("groq down")])
+    reader = FakeReader({source: [make_message(source, 2)]})
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="shadow",
+            filter_api_key="gsk-test",
+        ),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert sent_message_ids(sender) == [2]
+    assert get_source_states(connection) == {source: 2}
+    row = connection.execute(
+        """
+        SELECT status, filter_category
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["status"] == "sent"
+    assert row["filter_category"] is None
+
+
+def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes_rest(
+    tmp_path: Path,
+    connection,
+    caplog,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [
+            ClassificationResult("resume", 0.92, "автор ищет работу"),
+            ClassificationResult("vacancy", 0.96, "автор ищет сотрудника"),
+            ClassificationResult("ad", 0.5, "неуверенная реклама"),
+        ]
+    )
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2),
+                make_message(source, 3),
+                make_message(source, 4),
+            ]
+        }
+    )
+    sender = FakeSender()
+
+    with caplog.at_level("INFO", logger="sieve_jobs.processor"):
+        result = process_pass(
+            connection=connection,
+            config=make_config(
+                tmp_path,
+                filter_mode="enforce",
+                filter_api_key="gsk-test",
+            ),
+            reader=reader,
+            publisher=sender,
+            classifier=classifier,  # type: ignore[arg-type]
+        )
+
+    assert result.ok
+    assert sent_message_ids(sender) == [3, 4]
+    assert "Категория: vacancy" in sender.calls[0]["text"]
+    assert "Категория: ad" in sender.calls[1]["text"]
+    assert result.published == 2
+    assert result.filtered == 1
+    assert result.skipped == 1
+    assert get_source_states(connection) == {source: 4}
+
+    rows = {
+        row["source_message_id"]: (row["status"], row["filter_category"], row["error"])
+        for row in connection.execute(
+            """
+            SELECT source_message_id, status, filter_category, error
+            FROM published_posts
+            """
+        ).fetchall()
+    }
+    assert rows[2] == ("skipped", "resume", "автор ищет работу")
+    assert rows[3] == ("sent", "vacancy", None)
+    assert rows[4] == ("sent", "ad", None)
+
+    assert any(
+        "source=pythonrabota id=2" in record.message
+        and "category=resume" in record.message
+        and "confidence=0.92" in record.message
+        and "result=filtered" in record.message
+        and "автор ищет работу" in record.message
+        for record in caplog.records
+    )
+    assert any(
+        "source=pythonrabota id=3" in record.message
+        and "category=vacancy" in record.message
+        and "confidence=0.96" in record.message
+        and "result=published" in record.message
+        for record in caplog.records
+    )
+
+
+def test_filter_mode_enforce_classifier_error_fails_without_advancing_cursor(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [
+            ClassificationError("groq unavailable"),
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+        ]
+    )
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2, text="<b>post 2</b>"),
+                make_message(source, 3, text="<b>post 3</b>"),
+            ]
+        }
+    )
+    sender = FakeSender()
+    config = make_config(
+        tmp_path,
+        filter_mode="enforce",
+        filter_api_key="gsk-test",
+    )
+
+    first_result = process_pass(
+        connection=connection,
+        config=config,
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert not first_result.ok
+    assert first_result.failed == 1
+    assert first_result.published == 0
+    assert sender.calls == []
+    assert get_source_states(connection) == {source: 1}
+    assert get_post_status(connection, source, 2) == "failed"
+    assert get_post_status(connection, source, 3) is None
+    row = connection.execute(
+        """
+        SELECT status, error, filter_category
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["status"] == "failed"
+    assert row["error"] == "groq unavailable"
+    assert row["filter_category"] is None
+
+    second_result = process_pass(
+        connection=connection,
+        config=config,
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert second_result.ok
+    assert sent_message_ids(sender) == [2, 3]
+    assert get_source_states(connection) == {source: 3}
+    assert get_post_status(connection, source, 2) == "sent"
+    assert get_post_status(connection, source, 3) == "sent"
+
+
+def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [
+            ClassificationResult("resume", 0.91, "резюме соискателя"),
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+        ]
+    )
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2, text="<b>резюме</b>"),
+                make_message(source, 3, text="<b>вакансия</b>"),
+            ]
+        }
+    )
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="enforce",
+            filter_api_key="gsk-test",
+        ),
+        reader=reader,
+        publisher=None,
+        classifier=classifier,  # type: ignore[arg-type]
+        dry_run=True,
+    )
+
+    assert result.ok
+    assert result.dry_run
+    assert result.planned == 1
+    assert result.filtered == 1
+    assert result.skipped == 1
+    assert [item.message_id for item in result.source_results[0].planned_posts] == [3]
+    filtered_posts = result.source_results[0].filtered_posts
+    assert len(filtered_posts) == 1
+    assert filtered_posts[0].message_id == 2
+    assert filtered_posts[0].category == "resume"
+    assert filtered_posts[0].confidence == 0.91
+    assert filtered_posts[0].reason == "резюме соискателя"
+    assert get_source_states(connection) == {source: 1}
+    row = connection.execute(
+        "SELECT COUNT(*) AS count FROM published_posts"
+    ).fetchone()
+    assert row["count"] == 0

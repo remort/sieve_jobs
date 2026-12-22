@@ -2,7 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from sieve_jobs.config import BOT_TOKEN_ENV, ConfigError, load_config
+from sieve_jobs.config import (
+    BOT_TOKEN_ENV,
+    DEFAULT_FILTER_BASE_URL,
+    DEFAULT_FILTER_MODEL,
+    FILTER_API_KEY_ENV,
+    FILTER_BASE_URL_ENV,
+    FILTER_MODEL_ENV,
+    ConfigError,
+    load_config,
+)
 
 
 def write_config(tmp_path: Path, body: str) -> Path:
@@ -75,9 +84,11 @@ def test_rejects_missing_sources(tmp_path, monkeypatch):
 
 def test_example_config_contains_all_sources(monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(FILTER_API_KEY_ENV, raising=False)
     example = Path(__file__).resolve().parent.parent / "config.example.yaml"
     config = load_config(example)
     assert len(config.sources) == 16
+    assert config.filter_mode == "off"
     assert {source.username for source in config.sources} == {
         "pythonrabota",
         "devs_it",
@@ -96,3 +107,70 @@ def test_example_config_contains_all_sources(monkeypatch):
         "remote_python_jobs",
         "dexjobs",
     }
+
+
+def clear_filter_env(monkeypatch):
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(FILTER_API_KEY_ENV, raising=False)
+    monkeypatch.delenv(FILTER_BASE_URL_ENV, raising=False)
+    monkeypatch.delenv(FILTER_MODEL_ENV, raising=False)
+
+
+def test_filter_mode_defaults_to_off_without_api_key(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    config = load_config(write_config(tmp_path, BASE_CONFIG))
+
+    assert config.filter_mode == "off"
+    assert config.filter_api_key is None
+    assert config.filter_base_url == DEFAULT_FILTER_BASE_URL
+    assert config.filter_model == DEFAULT_FILTER_MODEL
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "enforce"])
+def test_accepts_valid_filter_mode(tmp_path, monkeypatch, mode):
+    clear_filter_env(monkeypatch)
+    if mode != "off":
+        monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-secret")
+    body = BASE_CONFIG + f'filter_mode: "{mode}"\n'
+    config = load_config(write_config(tmp_path, body))
+
+    assert config.filter_mode == mode
+
+
+def test_unquoted_yaml_off_is_accepted_as_filter_mode(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    body = BASE_CONFIG + "filter_mode: off\n"
+    config = load_config(write_config(tmp_path, body))
+
+    assert config.filter_mode == "off"
+
+
+def test_rejects_invalid_filter_mode(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    body = BASE_CONFIG + "filter_mode: dry\n"
+    with pytest.raises(ConfigError, match="filter_mode"):
+        load_config(write_config(tmp_path, body))
+
+
+@pytest.mark.parametrize("mode", ["shadow", "enforce"])
+def test_filter_mode_requires_api_key_from_env(tmp_path, monkeypatch, mode):
+    clear_filter_env(monkeypatch)
+    body = BASE_CONFIG + f'filter_mode: "{mode}"\n'
+
+    with pytest.raises(ConfigError, match=FILTER_API_KEY_ENV):
+        load_config(write_config(tmp_path, body))
+
+
+def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    monkeypatch.setenv(FILTER_API_KEY_ENV, " gsk-secret ")
+    monkeypatch.setenv(FILTER_BASE_URL_ENV, " http://localhost:11434/v1 ")
+    monkeypatch.setenv(FILTER_MODEL_ENV, " qwen2.5:7b ")
+    body = BASE_CONFIG + 'filter_mode: "shadow"\n'
+    config = load_config(write_config(tmp_path, body))
+
+    assert config.filter_mode == "shadow"
+    assert config.filter_api_key == "gsk-secret"
+    assert config.filter_base_url == "http://localhost:11434/v1"
+    assert config.filter_model == "qwen2.5:7b"
+    assert "gsk-secret" not in repr(config)

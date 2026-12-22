@@ -17,6 +17,7 @@ from sieve_jobs.db import (
     update_source_cursor,
 )
 from sieve_jobs.fetcher import TelegramWebFetcher
+from sieve_jobs.filtering import ClassificationResult
 from sieve_jobs.processor import process_pass
 from sieve_jobs.reader import ChannelReader
 
@@ -117,6 +118,8 @@ def make_config(
     source: str,
     initial_mode: str,
     backfill_posts: int,
+    filter_mode: str = "off",
+    filter_api_key: str | None = None,
 ) -> Config:
     return Config(
         target_channel="@target_channel",
@@ -127,7 +130,19 @@ def make_config(
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token=BOT_TOKEN,
+        filter_mode=filter_mode,
+        filter_api_key=filter_api_key,
     )
+
+
+class FakeClassifier:
+    def __init__(self, result: ClassificationResult) -> None:
+        self.result = result
+        self.calls: list[str] = []
+
+    def classify(self, text_html: str) -> ClassificationResult:
+        self.calls.append(text_html)
+        return self.result
 
 
 def load_fixture(name: str) -> str:
@@ -344,3 +359,134 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
             )
         }
         assert counts == {"sent": 39, "skipped": 1}
+
+
+def test_integration_enforce_publishes_vacancy_with_filter_category(
+    tmp_path: Path,
+) -> None:
+    source = "runello_rus_python"
+    source_url = f"https://t.me/s/{source}"
+    web_session = FakeWebSession(
+        {(source_url, None): load_fixture("runello_rus_python_page1.html")}
+    )
+    bot_session = FakeBotSession()
+    reader = ChannelReader(
+        TelegramWebFetcher(
+            request_delay_sec=0.0,
+            session=web_session,  # type: ignore[arg-type]
+        )
+    )
+    bot_client = TelegramBotClient(
+        BOT_TOKEN,
+        retry_delay_sec=0.0,
+        rate_limit_sec=0.0,
+        session=bot_session,  # type: ignore[arg-type]
+    )
+    classifier = FakeClassifier(
+        ClassificationResult(
+            category="vacancy",
+            confidence=0.97,
+            reason="работодатель ищет сотрудника",
+        )
+    )
+    config = make_config(
+        tmp_path,
+        source=source,
+        initial_mode="backfill",
+        backfill_posts=1,
+        filter_mode="enforce",
+        filter_api_key="gsk-test",
+    )
+
+    with closing(connect_db(config.database_path)) as connection:
+        init_db(connection)
+        result = process_pass(
+            connection=connection,
+            config=config,
+            reader=reader,
+            publisher=bot_client,
+            classifier=classifier,  # type: ignore[arg-type]
+        )
+
+        assert result.ok
+        assert result.published == 1
+        assert result.filtered == 0
+        assert len(classifier.calls) == 1
+        assert len(bot_session.calls) == 1
+        assert "Категория: vacancy" in bot_session.calls[0]["data"]["text"]
+        row = connection.execute(
+            """
+            SELECT status, filter_category
+            FROM published_posts
+            WHERE source = ? AND source_message_id = 1971
+            """,
+            (source,),
+        ).fetchone()
+        assert row["status"] == "sent"
+        assert row["filter_category"] == "vacancy"
+        assert get_source_states(connection) == {source: 1971}
+
+
+def test_integration_enforce_skips_resume_without_calling_bot_api(
+    tmp_path: Path,
+) -> None:
+    source = "runello_rus_python"
+    source_url = f"https://t.me/s/{source}"
+    web_session = FakeWebSession(
+        {(source_url, None): load_fixture("runello_rus_python_page1.html")}
+    )
+    bot_session = FakeBotSession()
+    reader = ChannelReader(
+        TelegramWebFetcher(
+            request_delay_sec=0.0,
+            session=web_session,  # type: ignore[arg-type]
+        )
+    )
+    bot_client = TelegramBotClient(
+        BOT_TOKEN,
+        retry_delay_sec=0.0,
+        rate_limit_sec=0.0,
+        session=bot_session,  # type: ignore[arg-type]
+    )
+    classifier = FakeClassifier(
+        ClassificationResult(
+            category="resume",
+            confidence=0.93,
+            reason="соискатель ищет работу",
+        )
+    )
+    config = make_config(
+        tmp_path,
+        source=source,
+        initial_mode="backfill",
+        backfill_posts=1,
+        filter_mode="enforce",
+        filter_api_key="gsk-test",
+    )
+
+    with closing(connect_db(config.database_path)) as connection:
+        init_db(connection)
+        result = process_pass(
+            connection=connection,
+            config=config,
+            reader=reader,
+            publisher=bot_client,
+            classifier=classifier,  # type: ignore[arg-type]
+        )
+
+        assert result.ok
+        assert result.published == 0
+        assert result.filtered == 1
+        assert bot_session.calls == []
+        row = connection.execute(
+            """
+            SELECT status, filter_category, error
+            FROM published_posts
+            WHERE source = ? AND source_message_id = 1971
+            """,
+            (source,),
+        ).fetchone()
+        assert row["status"] == "skipped"
+        assert row["filter_category"] == "resume"
+        assert row["error"] == "соискатель ищет работу"
+        assert get_source_states(connection) == {source: 1971}

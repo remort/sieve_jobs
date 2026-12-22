@@ -136,3 +136,139 @@ def test_upsert_published_post_rejects_unknown_status(tmp_path):
                 content_hash="hash",
                 status="unknown",
             )
+
+
+def test_init_db_migrates_old_published_posts_schema_idempotently(tmp_path):
+    old_schema = """
+    CREATE TABLE source_state (
+        source TEXT PRIMARY KEY,
+        last_seen_id INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE published_posts (
+        source TEXT NOT NULL,
+        source_message_id INTEGER NOT NULL,
+        content_hash TEXT NOT NULL,
+        status TEXT NOT NULL,
+        target_message_id INTEGER,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        published_at TEXT,
+        PRIMARY KEY (source, source_message_id)
+    );
+    """
+    with closing(connect_db(tmp_path / "old.sqlite3")) as connection:
+        connection.executescript(old_schema)
+        connection.execute(
+            """
+            INSERT INTO source_state (source, last_seen_id, updated_at)
+            VALUES (?, ?, ?)
+            """,
+            ("pythonrabota", 2476, "2026-12-22T00:00:00+00:00"),
+        )
+        connection.execute(
+            """
+            INSERT INTO published_posts (
+                source,
+                source_message_id,
+                content_hash,
+                status,
+                target_message_id,
+                error,
+                created_at,
+                published_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "pythonrabota",
+                2476,
+                "hash",
+                "sent",
+                900,
+                None,
+                "2026-12-22T00:00:00+00:00",
+                "2026-12-22T00:00:00+00:00",
+            ),
+        )
+        connection.commit()
+
+        init_db(connection)
+        init_db(connection)
+
+        columns = [
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(published_posts)"
+            ).fetchall()
+        ]
+        assert columns.count("filter_category") == 1
+        assert get_source_states(connection) == {"pythonrabota": 2476}
+        row = connection.execute(
+            """
+            SELECT status, target_message_id, filter_category
+            FROM published_posts
+            WHERE source = 'pythonrabota' AND source_message_id = 2476
+            """
+        ).fetchone()
+        assert row["status"] == "sent"
+        assert row["target_message_id"] == 900
+        assert row["filter_category"] is None
+
+
+def test_upsert_published_post_saves_filter_category_for_all_statuses(tmp_path):
+    with closing(connect_db(tmp_path / "test.sqlite3")) as connection:
+        init_db(connection)
+
+        for message_id, status, category in (
+            (1, "sent", "vacancy"),
+            (2, "skipped", "resume"),
+            (3, "failed", "ad"),
+        ):
+            upsert_published_post(
+                connection,
+                source="pythonrabota",
+                source_message_id=message_id,
+                content_hash=f"hash-{message_id}",
+                status=status,
+                error="reason" if status != "sent" else None,
+                filter_category=category,
+            )
+        connection.commit()
+
+        rows = {
+            row["source_message_id"]: row["filter_category"]
+            for row in connection.execute(
+                "SELECT source_message_id, filter_category FROM published_posts"
+            ).fetchall()
+        }
+        assert rows == {1: "vacancy", 2: "resume", 3: "ad"}
+
+        upsert_published_post(
+            connection,
+            source="pythonrabota",
+            source_message_id=3,
+            content_hash="hash-3",
+            status="sent",
+            filter_category="vacancy",
+        )
+        connection.commit()
+        row = connection.execute(
+            """
+            SELECT filter_category
+            FROM published_posts
+            WHERE source = 'pythonrabota' AND source_message_id = 3
+            """
+        ).fetchone()
+        assert row["filter_category"] == "vacancy"
+
+        with pytest.raises(ValueError, match="invalid filter category"):
+            upsert_published_post(
+                connection,
+                source="pythonrabota",
+                source_message_id=4,
+                content_hash="hash-4",
+                status="sent",
+                filter_category="unknown",
+            )

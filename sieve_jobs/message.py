@@ -12,6 +12,7 @@ from .sanitizer import is_allowed_url, sanitize_html, truncate_html
 MAX_MESSAGE_LENGTH = 4096
 ORIGINAL_LINK_TEXT = "Оригинал"
 ORIGINAL_LINK_SEPARATOR = "\n\n"
+CATEGORY_LINE_PREFIX = "Категория: "
 
 ReplyMarkup = dict[str, list[list[dict[str, str]]]]
 
@@ -81,6 +82,7 @@ def prepare_message(
     message: ChannelMessage,
     *,
     max_length: int = MAX_MESSAGE_LENGTH,
+    category: str | None = None,
 ) -> PreparedMessage:
     if not message.is_publishable or message.text_html is None:
         raise MessagePreparationError(
@@ -88,11 +90,28 @@ def prepare_message(
         )
 
     original_link_label = f"{ORIGINAL_LINK_TEXT} · @{message.source}"
-    suffix_html = (
-        f"{ORIGINAL_LINK_SEPARATOR}"
-        f"{_format_original_link(message.original_url, original_link_label)}"
+    original_link_html = _format_original_link(
+        message.original_url,
+        original_link_label,
     )
-    suffix_visible = f"{ORIGINAL_LINK_SEPARATOR}{original_link_label}"
+    normalized_category = category.strip() if category else None
+
+    if normalized_category:
+        category_line = f"{CATEGORY_LINE_PREFIX}{normalized_category}"
+        category_html = html.escape(category_line, quote=False)
+        suffix_html = (
+            f"{ORIGINAL_LINK_SEPARATOR}{category_html}"
+            f"{ORIGINAL_LINK_SEPARATOR}{original_link_html}"
+        )
+        suffix_visible = (
+            f"{ORIGINAL_LINK_SEPARATOR}{category_line}"
+            f"{ORIGINAL_LINK_SEPARATOR}{original_link_label}"
+        )
+    else:
+        category_html = ""
+        suffix_html = f"{ORIGINAL_LINK_SEPARATOR}{original_link_html}"
+        suffix_visible = f"{ORIGINAL_LINK_SEPARATOR}{original_link_label}"
+
     suffix_units = _utf16_length(suffix_visible)
 
     if max_length <= suffix_units:
@@ -104,8 +123,10 @@ def prepare_message(
 
     if body:
         text = f"{body}{suffix_html}"
+    elif normalized_category:
+        text = f"{category_html}{ORIGINAL_LINK_SEPARATOR}{original_link_html}"
     else:
-        text = _format_original_link(message.original_url, original_link_label)
+        text = original_link_html
 
     reply_markup = build_reply_markup(message.buttons)
 

@@ -19,6 +19,11 @@ from .db import (
     utc_now_iso,
 )
 from .fetcher import FetchError
+from .filtering import (
+    ClassificationError,
+    ClassificationResult,
+    GroqClassifier,
+)
 from .message import prepare_message
 from .models import ChannelMessage
 from .reader import ChannelReader
@@ -36,6 +41,15 @@ class PlannedPost:
     preview: str
 
 
+@dataclass(frozen=True, slots=True)
+class FilteredPost:
+    source: str
+    message_id: int
+    category: str
+    confidence: float
+    reason: str
+
+
 @dataclass(slots=True)
 class SourceResult:
     source: str
@@ -43,9 +57,11 @@ class SourceResult:
     planned: int = 0
     skipped: int = 0
     failed: int = 0
+    filtered: int = 0
     initialized_id: int | None = None
     error: str | None = None
     planned_posts: list[PlannedPost] = field(default_factory=list)
+    filtered_posts: list[FilteredPost] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -77,6 +93,10 @@ class PassResult:
     def failed(self) -> int:
         return sum(result.failed for result in self.source_results)
 
+    @property
+    def filtered(self) -> int:
+        return sum(result.filtered for result in self.source_results)
+
 
 def _make_preview(text_html: str, limit: int = PREVIEW_LENGTH) -> str:
     soup = BeautifulSoup(text_html, "html.parser")
@@ -90,6 +110,23 @@ def _make_preview(text_html: str, limit: int = PREVIEW_LENGTH) -> str:
 def _fallback_content_hash(message: ChannelMessage) -> str:
     raw_value = f"{message.kind.value}:{message.text_html or ''}"
     return hashlib.sha256(raw_value.encode("utf-8")).hexdigest()
+
+
+def _classification_log_fields(
+    classification: ClassificationResult | None,
+    *,
+    reason: str | None = None,
+) -> str:
+    if classification is None:
+        log_reason = reason if reason is not None else "none"
+        return f"category=none confidence=none reason={log_reason!r}"
+
+    log_reason = reason if reason is not None else classification.reason
+    return (
+        f"category={classification.category} "
+        f"confidence={classification.confidence:.2f} "
+        f"reason={log_reason!r}"
+    )
 
 
 def _advance_cursor(
@@ -177,6 +214,8 @@ def _process_messages(
     dry_run: bool,
     publisher: TelegramBotClient | None,
     target_channel: str,
+    filter_mode: str,
+    classifier: GroqClassifier | None,
     result: SourceResult,
 ) -> int:
     current_cursor = cursor
@@ -233,17 +272,64 @@ def _process_messages(
                 current_cursor = new_cursor
             continue
 
+        classification: ClassificationResult | None = None
+        classification_error: str | None = None
+
+        if filter_mode != "off":
+            if classifier is None:
+                raise RuntimeError(
+                    "classifier is required when filter_mode is not off"
+                )
+
+            try:
+                classification = classifier.classify(message.text_html or "")
+            except ClassificationError as exc:
+                classification_error = str(exc)
+
+        if classification_error is not None and filter_mode == "enforce":
+            result.failed += 1
+            result.error = classification_error
+            logger.error(
+                "source=%s id=%s %s result=failed",
+                source,
+                message.message_id,
+                _classification_log_fields(None, reason=classification_error),
+            )
+
+            if not dry_run:
+                with connection:
+                    upsert_published_post(
+                        connection,
+                        source=source,
+                        source_message_id=message.message_id,
+                        content_hash=_fallback_content_hash(message),
+                        status="failed",
+                        error=classification_error,
+                        created_at=utc_now_iso(),
+                    )
+            break
+
+        if classification_error is not None:
+            logger.warning(
+                "source=%s id=%s %s result=published",
+                source,
+                message.message_id,
+                _classification_log_fields(None, reason=classification_error),
+            )
+
+        category = classification.category if classification is not None else None
+
         try:
-            prepared = prepare_message(message)
+            prepared = prepare_message(message, category=category)
         except ValueError as exc:
             error_text = str(exc)
             result.failed += 1
             result.error = error_text
             logger.error(
-                "source=%s id=%s result=failed error=%s",
+                "source=%s id=%s %s result=failed",
                 source,
                 message.message_id,
-                error_text,
+                _classification_log_fields(None, reason=error_text),
             )
 
             if not dry_run:
@@ -259,6 +345,55 @@ def _process_messages(
                     )
             break
 
+        if (
+            filter_mode == "enforce"
+            and classification is not None
+            and classification.should_filter()
+        ):
+            filter_reason = classification.reason or (
+                f"filtered as {classification.category}"
+            )
+            result.filtered += 1
+            result.skipped += 1
+            logger.info(
+                "source=%s id=%s %s result=filtered",
+                source,
+                message.message_id,
+                _classification_log_fields(classification, reason=filter_reason),
+            )
+
+            if dry_run:
+                result.filtered_posts.append(
+                    FilteredPost(
+                        source=source,
+                        message_id=message.message_id,
+                        category=classification.category,
+                        confidence=classification.confidence,
+                        reason=filter_reason,
+                    )
+                )
+                continue
+
+            with connection:
+                upsert_published_post(
+                    connection,
+                    source=source,
+                    source_message_id=message.message_id,
+                    content_hash=prepared.content_hash,
+                    status="skipped",
+                    error=filter_reason,
+                    filter_category=classification.category,
+                    created_at=utc_now_iso(),
+                )
+                new_cursor = _advance_cursor(
+                    connection,
+                    source,
+                    current_cursor,
+                    message.message_id,
+                )
+            current_cursor = new_cursor
+            continue
+
         if dry_run:
             preview = _make_preview(prepared.text)
             result.planned += 1
@@ -270,15 +405,20 @@ def _process_messages(
                 )
             )
             logger.info(
-                "source=%s id=%s result=dry_run_publish preview=%r",
+                "source=%s id=%s %s result=dry_run_publish preview=%r",
                 source,
                 message.message_id,
+                _classification_log_fields(classification),
                 preview,
             )
             continue
 
         if publisher is None:
             raise RuntimeError("publisher is required when dry_run is disabled")
+
+        filter_category = (
+            classification.category if classification is not None else None
+        )
 
         try:
             target_message_id = publisher.send_message(
@@ -291,10 +431,10 @@ def _process_messages(
             result.failed += 1
             result.error = error_text
             logger.error(
-                "source=%s id=%s result=failed error=%s",
+                "source=%s id=%s %s result=failed",
                 source,
                 message.message_id,
-                error_text,
+                _classification_log_fields(classification, reason=error_text),
             )
             with connection:
                 upsert_published_post(
@@ -304,6 +444,7 @@ def _process_messages(
                     content_hash=prepared.content_hash,
                     status="failed",
                     error=error_text,
+                    filter_category=filter_category,
                     created_at=utc_now_iso(),
                 )
             break
@@ -317,6 +458,7 @@ def _process_messages(
                 content_hash=prepared.content_hash,
                 status="sent",
                 target_message_id=target_message_id,
+                filter_category=filter_category,
                 created_at=timestamp,
                 published_at=timestamp,
             )
@@ -329,9 +471,10 @@ def _process_messages(
         current_cursor = new_cursor
         result.published += 1
         logger.info(
-            "source=%s id=%s result=sent target_message_id=%s",
+            "source=%s id=%s %s result=published target_message_id=%s",
             source,
             message.message_id,
+            _classification_log_fields(classification),
             target_message_id,
         )
 
@@ -376,6 +519,7 @@ def _process_source(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
+    classifier: GroqClassifier | None,
     source: str,
     cursor: int,
     *,
@@ -403,6 +547,8 @@ def _process_source(
             dry_run=dry_run,
             publisher=publisher,
             target_channel=config.target_channel,
+            filter_mode=config.filter_mode,
+            classifier=classifier,
             result=result,
         )
         return
@@ -434,6 +580,8 @@ def _process_source(
         dry_run=dry_run,
         publisher=publisher,
         target_channel=config.target_channel,
+        filter_mode=config.filter_mode,
+        classifier=classifier,
         result=result,
     )
 
@@ -444,9 +592,15 @@ def process_pass(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
+    classifier: GroqClassifier | None = None,
     dry_run: bool = False,
     force_backfill: bool = False,
 ) -> PassResult:
+    if config.filter_mode not in ("off", "shadow", "enforce"):
+        raise ValueError(f"invalid filter_mode: {config.filter_mode!r}")
+    if config.filter_mode != "off" and classifier is None:
+        raise ValueError("classifier is required when filter_mode is not off")
+
     states = ensure_sources(
         connection,
         (source.username for source in config.sources),
@@ -464,6 +618,7 @@ def process_pass(
                 config,
                 reader,
                 publisher,
+                classifier,
                 source,
                 cursor,
                 dry_run=dry_run,
@@ -508,6 +663,7 @@ def run_poll(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
+    classifier: GroqClassifier | None = None,
     dry_run: bool = False,
     force_backfill: bool = False,
     sleep: Callable[[float], None] = time.sleep,
@@ -519,6 +675,7 @@ def run_poll(
             config=config,
             reader=reader,
             publisher=publisher,
+            classifier=classifier,
             dry_run=dry_run,
             force_backfill=force_backfill,
         )

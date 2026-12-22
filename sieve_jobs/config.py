@@ -9,7 +9,13 @@ from typing import Any
 import yaml
 
 BOT_TOKEN_ENV = "TELEGRAM_BOT_TOKEN"
+FILTER_API_KEY_ENV = "FILTER_API_KEY"
+FILTER_BASE_URL_ENV = "FILTER_BASE_URL"
+FILTER_MODEL_ENV = "FILTER_MODEL"
+DEFAULT_FILTER_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_FILTER_MODEL = "openai/gpt-oss-20b"
 VALID_INITIAL_MODES = ("new_only", "backfill")
+VALID_FILTER_MODES = ("off", "shadow", "enforce")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -32,6 +38,10 @@ class Config:
     initial_mode: str
     backfill_posts: int
     bot_token: str | None = field(default=None, repr=False)
+    filter_mode: str = "off"
+    filter_api_key: str | None = field(default=None, repr=False)
+    filter_base_url: str = DEFAULT_FILTER_BASE_URL
+    filter_model: str = DEFAULT_FILTER_MODEL
 
 
 def _positive_number(value: Any, name: str) -> float:
@@ -142,11 +152,41 @@ def load_config(path: str | Path, *, require_bot_token: bool = False) -> Config:
 
     backfill_posts = _non_negative_int(data.get("backfill_posts", 50), "backfill_posts")
 
+    filter_mode = data.get("filter_mode", "off")
+    if filter_mode is False:
+        filter_mode = "off"
+    if not isinstance(filter_mode, str) or filter_mode not in VALID_FILTER_MODES:
+        raise ConfigError(
+            "filter_mode must be one of: " + ", ".join(VALID_FILTER_MODES)
+        )
+
     raw_token = os.environ.get(BOT_TOKEN_ENV)
     bot_token = raw_token.strip() if raw_token and raw_token.strip() else None
 
     if require_bot_token and bot_token is None:
         raise ConfigError(f"environment variable {BOT_TOKEN_ENV} is not set")
+
+    raw_filter_api_key = os.environ.get(FILTER_API_KEY_ENV)
+    filter_api_key = (
+        raw_filter_api_key.strip()
+        if raw_filter_api_key and raw_filter_api_key.strip()
+        else None
+    )
+    if filter_mode != "off" and filter_api_key is None:
+        raise ConfigError(f"environment variable {FILTER_API_KEY_ENV} is not set")
+
+    raw_filter_base_url = os.environ.get(FILTER_BASE_URL_ENV)
+    filter_base_url = (
+        raw_filter_base_url.strip()
+        if raw_filter_base_url and raw_filter_base_url.strip()
+        else DEFAULT_FILTER_BASE_URL
+    )
+    raw_filter_model = os.environ.get(FILTER_MODEL_ENV)
+    filter_model = (
+        raw_filter_model.strip()
+        if raw_filter_model and raw_filter_model.strip()
+        else DEFAULT_FILTER_MODEL
+    )
 
     return Config(
         target_channel=target_channel,
@@ -157,4 +197,8 @@ def load_config(path: str | Path, *, require_bot_token: bool = False) -> Config:
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token=bot_token,
+        filter_mode=filter_mode,
+        filter_api_key=filter_api_key,
+        filter_base_url=filter_base_url,
+        filter_model=filter_model,
     )
