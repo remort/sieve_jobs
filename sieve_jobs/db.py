@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS published_posts (
     target_message_id INTEGER,
     error TEXT,
     filter_category TEXT,
+    tags TEXT,
     created_at TEXT NOT NULL,
     published_at TEXT,
     PRIMARY KEY (source, source_message_id)
@@ -38,6 +39,7 @@ def utc_now_iso() -> str:
 
 def connect_db(path: str | Path) -> sqlite3.Connection:
     db_path = Path(path).expanduser()
+
     if str(db_path) != ":memory:":
         db_path.parent.mkdir(parents=True, exist_ok=True)
         target = str(db_path)
@@ -56,12 +58,14 @@ def _migrate_published_posts(connection: sqlite3.Connection) -> None:
         row[1]
         for row in connection.execute("PRAGMA table_info(published_posts)").fetchall()
     }
-    if "filter_category" in columns:
-        return
 
-    connection.execute(
-        "ALTER TABLE published_posts ADD COLUMN filter_category TEXT"
-    )
+    if "filter_category" not in columns:
+        connection.execute(
+            "ALTER TABLE published_posts ADD COLUMN filter_category TEXT"
+        )
+
+    if "tags" not in columns:
+        connection.execute("ALTER TABLE published_posts ADD COLUMN tags TEXT")
 
 
 def init_db(connection: sqlite3.Connection) -> None:
@@ -96,6 +100,7 @@ def ensure_sources(
             )
 
     states: dict[str, int] = {}
+
     for username in names:
         row = connection.execute(
             "SELECT last_seen_id FROM source_state WHERE source = ?",
@@ -126,6 +131,20 @@ def get_post_status(
     return str(row["status"])
 
 
+def _validate_post_fields(
+    status: str,
+    filter_category: str | None,
+) -> None:
+    if status not in VALID_POST_STATUSES:
+        raise ValueError(f"invalid post status: {status!r}")
+
+    if (
+        filter_category is not None
+        and filter_category not in VALID_FILTER_CATEGORIES
+    ):
+        raise ValueError(f"invalid filter category: {filter_category!r}")
+
+
 def upsert_published_post(
     connection: sqlite3.Connection,
     *,
@@ -136,16 +155,15 @@ def upsert_published_post(
     target_message_id: int | None = None,
     error: str | None = None,
     filter_category: str | None = None,
+    tags: str | None = None,
     created_at: str | None = None,
     published_at: str | None = None,
 ) -> None:
-    if status not in VALID_POST_STATUSES:
-        raise ValueError(f"invalid post status: {status!r}")
-    if (
-        filter_category is not None
-        and filter_category not in VALID_FILTER_CATEGORIES
-    ):
-        raise ValueError(f"invalid filter category: {filter_category!r}")
+    _validate_post_fields(status, filter_category)
+
+    normalized_tags = tags.strip() if tags is not None else None
+    if normalized_tags == "":
+        normalized_tags = None
 
     timestamp = created_at if created_at is not None else utc_now_iso()
     connection.execute(
@@ -158,16 +176,18 @@ def upsert_published_post(
             target_message_id,
             error,
             filter_category,
+            tags,
             created_at,
             published_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source, source_message_id) DO UPDATE SET
             content_hash = excluded.content_hash,
             status = excluded.status,
             target_message_id = excluded.target_message_id,
             error = excluded.error,
             filter_category = excluded.filter_category,
+            tags = excluded.tags,
             published_at = excluded.published_at
         """,
         (
@@ -178,6 +198,7 @@ def upsert_published_post(
             target_message_id,
             error,
             filter_category,
+            normalized_tags,
             timestamp,
             published_at,
         ),

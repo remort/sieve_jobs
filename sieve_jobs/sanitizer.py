@@ -36,6 +36,13 @@ class _Token:
     is_closing: bool = False
 
 
+@dataclass(slots=True)
+class _TruncateState:
+    remaining: int
+    parts: list[str]
+    open_tags: list[str]
+
+
 def is_allowed_url(raw_url: object) -> bool:
     if not isinstance(raw_url, str):
         return False
@@ -44,7 +51,11 @@ def is_allowed_url(raw_url: object) -> bool:
     if not url:
         return False
 
-    if any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in url):
+    has_invalid_char = any(
+        char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F
+        for char in url
+    )
+    if has_invalid_char:
         return False
 
     try:
@@ -55,6 +66,7 @@ def is_allowed_url(raw_url: object) -> bool:
     scheme = parsed.scheme.lower()
     if scheme not in ALLOWED_URL_SCHEMES:
         return False
+
     if scheme == "tg":
         return bool(parsed.netloc or parsed.path)
 
@@ -86,11 +98,14 @@ def _plain_text(element: Tag) -> str:
     for child in element.children:
         if isinstance(child, Comment):
             continue
+
         if isinstance(child, NavigableString):
             parts.append(str(child))
             continue
+
         if not isinstance(child, Tag):
             continue
+
         if child.name.lower() == VOID_TEXT_BREAK_TAG:
             parts.append("\n")
         else:
@@ -103,6 +118,7 @@ def _element_classes(element: Tag) -> list[str]:
     classes = element.get("class")
     if isinstance(classes, str):
         return classes.split()
+
     if isinstance(classes, list):
         return [str(item) for item in classes]
 
@@ -118,63 +134,100 @@ def _text_token(text: str) -> _Token:
 
 def _iter_tokens(element: Tag, *, in_link: bool = False) -> Iterator[_Token]:
     for child in element.children:
-        if isinstance(child, Comment):
-            continue
-        if isinstance(child, NavigableString):
-            text = str(child)
-            if text:
-                yield _text_token(text)
-            continue
-        if not isinstance(child, Tag):
-            continue
+        yield from _iter_child_tokens(child, in_link=in_link)
 
-        name = child.name.lower()
-        if name in DROPPED_TAGS:
-            continue
-        if name == VOID_TEXT_BREAK_TAG:
-            yield _Token(html_value="\n", visible_text="\n")
-            continue
-        if name == EMOJI_TAG:
-            yield from _iter_tokens(child, in_link=in_link)
-            continue
 
-        classes = _element_classes(child)
-        if "emoji" in classes:
-            text = _plain_text(child)
-            if text:
-                yield _text_token(text)
-            continue
+def _iter_child_tokens(child: object, *, in_link: bool) -> Iterator[_Token]:
+    if isinstance(child, Comment):
+        return
 
-        if name in {"code", "pre"}:
-            text = _plain_text(child)
-            yield _Token(html_value=f"<{name}>", tag=name)
-            if text:
-                yield _text_token(text)
-            yield _Token(html_value=f"</{name}>", tag=name, is_closing=True)
-            continue
+    if isinstance(child, NavigableString):
+        text = str(child)
+        if text:
+            yield _text_token(text)
+        return
 
-        if name == "a":
-            raw_href = child.get("href")
-            href = raw_href.strip() if isinstance(raw_href, str) else ""
-            if not in_link and is_allowed_url(href):
-                escaped_href = html.escape(href, quote=True)
-                yield _Token(html_value=f'<a href="{escaped_href}">', tag="a")
-                yield from _iter_tokens(child, in_link=True)
-                yield _Token(html_value="</a>", tag="a", is_closing=True)
-            else:
-                yield from _iter_tokens(child, in_link=in_link)
-            continue
+    if not isinstance(child, Tag):
+        return
 
-        if name == "span" and "tg-spoiler" in classes:
-            name = "tg-spoiler"
+    yield from _iter_tag_tokens(child, in_link=in_link)
 
-        if name in ALLOWED_TAGS:
-            yield _Token(html_value=f"<{name}>", tag=name)
-            yield from _iter_tokens(child, in_link=in_link)
-            yield _Token(html_value=f"</{name}>", tag=name, is_closing=True)
-            continue
 
-        yield from _iter_tokens(child, in_link=in_link)
+def _iter_tag_tokens(element: Tag, *, in_link: bool) -> Iterator[_Token]:
+    name = element.name.lower()
+    if name in DROPPED_TAGS:
+        return
+
+    if name == VOID_TEXT_BREAK_TAG:
+        yield _Token(html_value="\n", visible_text="\n")
+        return
+
+    if name == EMOJI_TAG:
+        yield from _iter_tokens(element, in_link=in_link)
+        return
+
+    classes = _element_classes(element)
+    if "emoji" in classes:
+        yield from _iter_plain_text_tokens(element)
+        return
+
+    if name in {"code", "pre"}:
+        yield from _iter_code_tokens(element, name)
+        return
+
+    if name == "a":
+        yield from _iter_link_tokens(element, in_link=in_link)
+        return
+
+    if name == "span" and "tg-spoiler" in classes:
+        name = "tg-spoiler"
+
+    if name in ALLOWED_TAGS:
+        yield from _iter_wrapped_tokens(element, name, in_link=in_link)
+        return
+
+    yield from _iter_tokens(element, in_link=in_link)
+
+
+def _iter_plain_text_tokens(element: Tag) -> Iterator[_Token]:
+    text = _plain_text(element)
+    if text:
+        yield _text_token(text)
+
+
+def _iter_code_tokens(element: Tag, name: str) -> Iterator[_Token]:
+    text = _plain_text(element)
+    yield _Token(html_value=f"<{name}>", tag=name)
+
+    if text:
+        yield _text_token(text)
+
+    yield _Token(html_value=f"</{name}>", tag=name, is_closing=True)
+
+
+def _iter_link_tokens(element: Tag, *, in_link: bool) -> Iterator[_Token]:
+    raw_href = element.get("href")
+    href = raw_href.strip() if isinstance(raw_href, str) else ""
+
+    if in_link or not is_allowed_url(href):
+        yield from _iter_tokens(element, in_link=in_link)
+        return
+
+    escaped_href = html.escape(href, quote=True)
+    yield _Token(html_value=f'<a href="{escaped_href}">', tag="a")
+    yield from _iter_tokens(element, in_link=True)
+    yield _Token(html_value="</a>", tag="a", is_closing=True)
+
+
+def _iter_wrapped_tokens(
+    element: Tag,
+    name: str,
+    *,
+    in_link: bool,
+) -> Iterator[_Token]:
+    yield _Token(html_value=f"<{name}>", tag=name)
+    yield from _iter_tokens(element, in_link=in_link)
+    yield _Token(html_value=f"</{name}>", tag=name, is_closing=True)
 
 
 def _iter_sanitized_tokens(raw_html: str) -> Iterator[_Token]:
@@ -191,42 +244,56 @@ def _render_truncated(tokens: list[_Token], max_length: int) -> str:
     if max_length <= 0:
         return ""
 
-    remaining = max_length
-    parts: list[str] = []
-    open_tags: list[str] = []
+    state = _TruncateState(remaining=max_length, parts=[], open_tags=[])
 
     for token in tokens:
-        if remaining <= 0:
+        if state.remaining <= 0:
             break
 
         if token.visible_text is None:
-            parts.append(token.html_value)
-            if token.tag is None:
-                continue
-
-            if token.is_closing:
-                if open_tags:
-                    open_tags.pop()
-            else:
-                open_tags.append(token.tag)
+            _render_markup_token(state, token)
             continue
 
-        units = _utf16_length(token.visible_text)
-        if units <= remaining:
-            parts.append(token.html_value)
-            remaining -= units
-            continue
+        _render_text_token(state, token)
 
-        prefix = _take_prefix(token.visible_text, remaining)
-        if prefix:
-            parts.append(html.escape(prefix, quote=False))
-        remaining = 0
-        break
+    _close_open_tags(state)
 
-    for tag in reversed(open_tags):
-        parts.append(f"</{tag}>")
+    return "".join(state.parts)
 
-    return "".join(parts)
+
+def _render_markup_token(state: _TruncateState, token: _Token) -> None:
+    state.parts.append(token.html_value)
+    if token.tag is None:
+        return
+
+    if token.is_closing:
+        if state.open_tags:
+            state.open_tags.pop()
+        return
+
+    state.open_tags.append(token.tag)
+
+
+def _render_text_token(state: _TruncateState, token: _Token) -> None:
+    visible_text = token.visible_text
+    if visible_text is None:
+        return
+
+    units = _utf16_length(visible_text)
+    if units <= state.remaining:
+        state.parts.append(token.html_value)
+        state.remaining -= units
+        return
+
+    prefix = _take_prefix(visible_text, state.remaining)
+    if prefix:
+        state.parts.append(html.escape(prefix, quote=False))
+    state.remaining = 0
+
+
+def _close_open_tags(state: _TruncateState) -> None:
+    for tag in reversed(state.open_tags):
+        state.parts.append(f"</{tag}>")
 
 
 def truncate_html(text_html: str, max_length: int) -> str:

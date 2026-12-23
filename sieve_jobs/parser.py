@@ -58,12 +58,16 @@ def _parse_buttons(element: Tag) -> tuple[ButtonRow, ...]:
         return ()
 
     rows: list[ButtonRow] = []
+
     for row_element in keyboard.select(".tgme_widget_message_inline_row"):
         buttons: list[InlineButton] = []
 
         for link in row_element.select("a.tgme_widget_message_inline_button"):
             raw_url = link.get("href")
-            label_element = link.select_one(".tgme_widget_message_inline_button_text")
+            label_element = link.select_one(
+                ".tgme_widget_message_inline_button_text"
+            )
+
             if label_element is not None:
                 label = label_element.get_text(" ", strip=True)
             else:

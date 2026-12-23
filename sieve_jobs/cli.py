@@ -19,7 +19,13 @@ from .db import connect_db, init_db
 from .fetcher import TelegramWebFetcher
 from .filtering import GroqClassifier
 from .logging_config import configure_logging
-from .processor import PassResult, process_pass, run_poll
+from .processor import (
+    FilteredPost,
+    PassResult,
+    SourceResult,
+    process_pass,
+    run_poll,
+)
 from .reader import ChannelReader
 
 logger = logging.getLogger(__name__)
@@ -115,62 +121,99 @@ def build_classifier(config: Config) -> GroqClassifier | None:
         config.filter_api_key,
         base_url=config.filter_base_url,
         model=config.filter_model,
+        tag_model=config.filter_tag_model,
     )
 
 
 def render_result(result: PassResult) -> str:
     if result.dry_run:
-        lines = ["Sieve Jobs dry-run plan"]
+        return _render_dry_run_result(result)
 
-        for source_result in result.source_results:
-            for planned in source_result.planned_posts:
-                lines.append(
-                    f"  {planned.source}/{planned.message_id}: {planned.preview}"
-                )
-            for filtered in source_result.filtered_posts:
-                lines.append(
-                    f"  {filtered.source}/{filtered.message_id}: would filter "
-                    f"category={filtered.category} "
-                    f"confidence={filtered.confidence:.2f} "
-                    f"reason={filtered.reason}"
-                )
-            if source_result.initialized_id is not None:
-                lines.append(
-                    f"  {source_result.source}: initial new_only would set "
-                    f"last_seen_id={source_result.initialized_id}"
-                )
-            if source_result.skipped:
-                lines.append(
-                    f"  {source_result.source}: skipped={source_result.skipped}"
-                )
-            if source_result.error is not None:
-                lines.append(f"  {source_result.source}: error: {source_result.error}")
+    return _render_pass_result(result)
 
+
+def _render_dry_run_result(result: PassResult) -> str:
+    lines = ["Sieve Jobs dry-run plan"]
+
+    for source_result in result.source_results:
+        lines.extend(_render_dry_run_source(source_result))
+
+    lines.append(
+        f"summary: planned={result.planned} skipped={result.skipped} "
+        f"failed={result.failed} filtered={result.filtered}"
+    )
+
+    return "\n".join(lines)
+
+
+def _render_dry_run_source(source_result: SourceResult) -> list[str]:
+    lines: list[str] = []
+
+    for planned in source_result.planned_posts:
         lines.append(
-            f"summary: planned={result.planned} skipped={result.skipped} "
-            f"failed={result.failed} filtered={result.filtered}"
+            f"  {planned.source}/{planned.message_id}: {planned.preview}"
         )
-        return "\n".join(lines)
 
+    for filtered in source_result.filtered_posts:
+        lines.append(_render_filtered_post(filtered))
+
+    if source_result.initialized_id is not None:
+        lines.append(
+            f"  {source_result.source}: initial new_only would set "
+            f"last_seen_id={source_result.initialized_id}"
+        )
+
+    if source_result.skipped:
+        lines.append(
+            f"  {source_result.source}: skipped={source_result.skipped}"
+        )
+
+    if source_result.error is not None:
+        lines.append(f"  {source_result.source}: error: {source_result.error}")
+
+    return lines
+
+
+def _render_filtered_post(filtered: FilteredPost) -> str:
+    line = (
+        f"  {filtered.source}/{filtered.message_id}: would filter "
+        f"category={filtered.category} "
+        f"confidence={filtered.confidence:.2f} "
+        f"reason={filtered.reason}"
+    )
+    if filtered.tags is not None:
+        line += f" tags={filtered.tags}"
+
+    return line
+
+
+def _render_pass_result(result: PassResult) -> str:
     lines = ["Sieve Jobs pass summary"]
 
     for source_result in result.source_results:
-        line = (
-            f"  {source_result.source}: published={source_result.published} "
-            f"skipped={source_result.skipped} failed={source_result.failed} "
-            f"filtered={source_result.filtered}"
-        )
-        if source_result.initialized_id is not None:
-            line += f" initialized={source_result.initialized_id}"
-        if source_result.error is not None:
-            line += f" error={source_result.error}"
-        lines.append(line)
+        lines.append(_render_pass_source(source_result))
 
     lines.append(
         f"summary: published={result.published} skipped={result.skipped} "
         f"failed={result.failed} filtered={result.filtered}"
     )
+
     return "\n".join(lines)
+
+
+def _render_pass_source(source_result: SourceResult) -> str:
+    line = (
+        f"  {source_result.source}: published={source_result.published} "
+        f"skipped={source_result.skipped} failed={source_result.failed} "
+        f"filtered={source_result.filtered}"
+    )
+    if source_result.initialized_id is not None:
+        line += f" initialized={source_result.initialized_id}"
+
+    if source_result.error is not None:
+        line += f" error={source_result.error}"
+
+    return line
 
 
 def _run_poll(
@@ -224,15 +267,34 @@ def _run(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
             )
 
-        result = process_pass(
+        return _run_once(
+            args,
             connection=connection,
             config=config,
             reader=reader,
             publisher=publisher,
             classifier=classifier,
-            dry_run=args.dry_run,
-            force_backfill=args.command == "backfill",
         )
+
+
+def _run_once(
+    args: argparse.Namespace,
+    *,
+    connection: sqlite3.Connection,
+    config: Config,
+    reader: ChannelReader,
+    publisher: TelegramBotClient | None,
+    classifier: GroqClassifier | None,
+) -> int:
+    result = process_pass(
+        connection=connection,
+        config=config,
+        reader=reader,
+        publisher=publisher,
+        classifier=classifier,
+        dry_run=args.dry_run,
+        force_backfill=args.command == "backfill",
+    )
 
     print(render_result(result))
 

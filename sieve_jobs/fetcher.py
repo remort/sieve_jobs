@@ -44,10 +44,13 @@ class TelegramWebFetcher:
     ) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
+
         if max_retries < 0:
             raise ValueError("max_retries must not be negative")
+
         if retry_delay_sec < 0:
             raise ValueError("retry_delay_sec must not be negative")
+
         if request_delay_sec < 0:
             raise ValueError("request_delay_sec must not be negative")
 
@@ -66,7 +69,12 @@ class TelegramWebFetcher:
             raise ValueError("username must not be empty")
 
         if before is not None:
-            if isinstance(before, bool) or not isinstance(before, int) or before <= 0:
+            is_valid_before = (
+                not isinstance(before, bool)
+                and isinstance(before, int)
+                and before > 0
+            )
+            if not is_valid_before:
                 raise ValueError("before must be a positive integer")
 
         url = f"https://t.me/s/{quote(normalized_username, safe='')}"
@@ -76,41 +84,72 @@ class TelegramWebFetcher:
 
     def _get_text(self, url: str, params: dict[str, str] | None) -> str:
         attempt = 0
+
         while True:
-            if self._requested_once and self._request_delay_sec > 0:
-                self._sleep(self._request_delay_sec)
-            self._requested_once = True
-
             try:
-                response = self._session.get(
-                    url,
-                    params=params,
-                    timeout=self._timeout,
-                    headers={"User-Agent": self._user_agent},
-                )
+                response = self._request_page(url, params)
             except requests.RequestException as exc:
-                if attempt >= self._max_retries:
-                    raise FetchError(f"request failed for {url}: {exc}") from exc
-
-                delay = self._retry_delay_sec * (2**attempt)
-                if delay > 0:
-                    self._sleep(delay)
+                self._handle_request_error(exc, url, attempt)
                 attempt += 1
                 continue
 
-            if response.status_code == 200:
-                return response.content.decode("utf-8", errors="replace")
+            content = self._handle_response(response, url, attempt)
+            if content is not None:
+                return content
 
-            if response.status_code in RETRYABLE_STATUSES and attempt < self._max_retries:
-                delay = self._retry_delay_sec * (2**attempt)
+            attempt += 1
 
-                retry_after = _parse_retry_after(response.headers)
-                if retry_after is not None:
-                    delay = max(delay, retry_after)
+    def _request_page(
+        self,
+        url: str,
+        params: dict[str, str] | None,
+    ) -> requests.Response:
+        if self._requested_once and self._request_delay_sec > 0:
+            self._sleep(self._request_delay_sec)
 
-                if delay > 0:
-                    self._sleep(delay)
-                attempt += 1
-                continue
+        self._requested_once = True
 
-            raise FetchError(f"HTTP {response.status_code} for {url}")
+        return self._session.get(
+            url,
+            params=params,
+            timeout=self._timeout,
+            headers={"User-Agent": self._user_agent},
+        )
+
+    def _handle_request_error(
+        self,
+        exc: requests.RequestException,
+        url: str,
+        attempt: int,
+    ) -> None:
+        if attempt >= self._max_retries:
+            raise FetchError(f"request failed for {url}: {exc}") from exc
+
+        self._wait_before_retry(attempt, None)
+
+    def _handle_response(
+        self,
+        response: requests.Response,
+        url: str,
+        attempt: int,
+    ) -> str | None:
+        if response.status_code == 200:
+            return response.content.decode("utf-8", errors="replace")
+
+        if (
+            response.status_code in RETRYABLE_STATUSES
+            and attempt < self._max_retries
+        ):
+            retry_after = _parse_retry_after(response.headers)
+            self._wait_before_retry(attempt, retry_after)
+            return None
+
+        raise FetchError(f"HTTP {response.status_code} for {url}")
+
+    def _wait_before_retry(self, attempt: int, retry_after: float | None) -> None:
+        delay = self._retry_delay_sec * (2**attempt)
+        if retry_after is not None:
+            delay = max(delay, retry_after)
+
+        if delay > 0:
+            self._sleep(delay)

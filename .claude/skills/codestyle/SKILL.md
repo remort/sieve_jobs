@@ -1,6 +1,6 @@
 ---
 name: Codestyle
-description: Правила стиля кода проекта sieve_jobs. Используй при написании и изменении Python-кода в этом проекте, особенно при работе с try/except и обработкой ошибок.
+description: Правила стиля кода проекта sieve_jobs. Используй при написании и изменении Python-кода в этом проекте, особенно при работе с try/except и обработкой ошибок, разбиением больших функций на диспетчеры и выделением пакетов вместо больших модулей.
 ---
 
 # Codestyle
@@ -85,6 +85,100 @@ def parse_id(raw_value: object) -> int | None:
 
     return message_id
 ```
+
+## Без `re`, если хватает строковых операций
+
+Не используй регулярные выражения там, где задачу можно решить простыми операциями со строками: `strip()`, `lower()`, `replace()`, `split()`, проверкой символов по множеству. `re` уместен только для действительно сложного шаблона, который заметно проще и надёжнее описать регуляркой.
+
+Плохо:
+
+```python
+import re
+
+TAG_SEPARATOR_RE = re.compile(r"[\s\-]+")
+
+
+def normalize_tag(raw_tag: str) -> str:
+    normalized = TAG_SEPARATOR_RE.sub("_", raw_tag.strip().lower())
+    return re.sub(r"_+", "_", normalized).strip("_")
+```
+
+Хорошо:
+
+```python
+def normalize_tag(raw_tag: str) -> str:
+    lowered = raw_tag.strip().lower()
+    chars = [
+        "_" if character == "-" or character.isspace() else character
+        for character in lowered
+    ]
+    normalized = "".join(chars)
+
+    while "__" in normalized:
+        normalized = normalized.replace("__", "_")
+
+    return normalized.strip("_")
+```
+
+## Короткие функции и диспетчеры вместо простыней
+
+Не пиши длинные функции с большим количеством вложенных `if`/`for`/`try`. Функция должна выполнять один логический шаг. Если внутри появляется несколько этапов или веток, выноси их в отдельные функции с понятными именами, а саму функцию оставляй диспетчером, который выбирает нужный обработчик.
+
+Плохо:
+
+```python
+def process_messages(messages):
+    for message in messages:
+        if already_processed(message):
+            ...
+            if not dry_run:
+                ...
+        elif not message.is_publishable:
+            ...
+        else:
+            classification = ...
+            if classification is None:
+                ...
+            tags = ...
+            if tags is None:
+                ...
+            ...
+```
+
+Хорошо:
+
+```python
+def process_message(message):
+    if already_processed(message):
+        return handle_already_processed(message)
+
+    if not message.is_publishable:
+        return handle_unpublishable(message)
+
+    return handle_publishable(message)
+```
+
+Обработчики `handle_*` и вспомогательные функции решают каждый свою задачу. Вложенность внутри них должна оставаться небольшой.
+
+## Пакеты вместо больших модулей
+
+Когда модуль разрастается или в нём появляется несколько логических групп кода, выделяй пакет с несколькими небольшими модулями. Не складывай всё в один файл-простыню.
+
+Например, вместо одного `processor.py`:
+
+```text
+processor/
+    __init__.py       # публичный API пакета
+    models.py         # датаклассы результатов
+    processing.py     # обработка одного поста
+    sources.py        # обход источников и backfill
+    history.py        # загрузка истории сообщений
+    runner.py         # process_pass и run_poll
+    cursor.py         # работа с курсором
+    log_fields.py     # форматирование полей логов
+```
+
+Пакет должен экспортировать наружу только нужный публичный API через `__init__.py`, а внутренние модули отвечать каждый за свою логическую часть.
 
 ## `Protocol` только при реальной необходимости
 

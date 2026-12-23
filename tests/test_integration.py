@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -23,9 +22,7 @@ from sieve_jobs.reader import ChannelReader
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BOT_TOKEN = "123456:integration-token"
-ORIGINAL_LINK_RE = re.compile(
-    r'href="https://t\.me/([A-Za-z0-9_]+)/(\d+)">Оригинал · @([A-Za-z0-9_]+)</a>'
-)
+SHA256_HEX_CHARS = frozenset("0123456789abcdef")
 
 
 class FakeWebResponse:
@@ -151,12 +148,16 @@ def load_fixture(name: str) -> str:
 
 def extract_original_ids(calls: list[dict[str, Any]]) -> list[int]:
     message_ids: list[int] = []
+    prefix = '<a href="https://t.me/pythonrabota/'
+    suffix = '">Оригинал · @pythonrabota</a>'
+
     for call in calls:
-        match = ORIGINAL_LINK_RE.search(call["data"]["text"])
-        assert match is not None
-        assert match.group(1) == "pythonrabota"
-        assert match.group(3) == "pythonrabota"
-        message_ids.append(int(match.group(2)))
+        text = call["data"]["text"]
+        start = text.index(prefix) + len(prefix)
+        end = text.index(suffix, start)
+        raw_id = text[start:end]
+        assert raw_id.isdigit()
+        message_ids.append(int(raw_id))
 
     return message_ids
 
@@ -253,7 +254,9 @@ def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
             """,
             (source,),
         ).fetchone()
-        assert re.fullmatch(r"[0-9a-f]{64}", row["content_hash"]) is not None
+        content_hash = row["content_hash"]
+        assert len(content_hash) == 64
+        assert all(char in SHA256_HEX_CHARS for char in content_hash)
         assert row["target_message_id"] == 7001
 
         assert second_result.ok

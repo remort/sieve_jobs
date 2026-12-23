@@ -1,5 +1,4 @@
-import html
-import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -20,8 +19,20 @@ def load_fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
+class _VisibleTextParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
 def visible_text(text_html: str) -> str:
-    return html.unescape(re.sub(r"<[^>]+>", "", text_html))
+    parser = _VisibleTextParser()
+    parser.feed(text_html)
+    parser.close()
+    return "".join(parser.parts)
 
 
 def test_prepares_runello_post_with_original_link_and_buttons() -> None:
@@ -203,6 +214,27 @@ def test_prepare_message_appends_category_before_original_link() -> None:
     )
 
 
+def test_prepare_message_appends_tags_after_category_before_original_link() -> None:
+    message = ChannelMessage(
+        source="demo",
+        message_id=6,
+        kind=MessageKind.POST,
+        published_at=None,
+        text_html="<b>Hello</b>",
+    )
+
+    prepared = prepare_message(
+        message,
+        category="vacancy",
+        tags="python,devops",
+    )
+
+    assert prepared.text == (
+        '<b>Hello</b>\n\nКатегория: vacancy\nТеги: python,devops\n\n'
+        '<a href="https://t.me/demo/6">Оригинал · @demo</a>'
+    )
+
+
 def test_truncates_long_post_with_category_and_keeps_original_link() -> None:
     message = ChannelMessage(
         source="demo",
@@ -212,11 +244,15 @@ def test_truncates_long_post_with_category_and_keeps_original_link() -> None:
         text_html="<b>" + "a" * 5000 + "</b>",
     )
 
-    prepared = prepare_message(message, category="resume")
+    prepared = prepare_message(
+        message,
+        category="resume",
+        tags="python",
+    )
 
     content = visible_text(prepared.text)
     assert len(content) == MAX_MESSAGE_LENGTH
-    assert "\n\nКатегория: resume\n\n" in content
+    assert "\n\nКатегория: resume\nТеги: python\n\n" in content
     assert content.endswith("\n\nОригинал · @demo")
 
 

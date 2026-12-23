@@ -204,10 +204,11 @@ def test_init_db_migrates_old_published_posts_schema_idempotently(tmp_path):
             ).fetchall()
         ]
         assert columns.count("filter_category") == 1
+        assert columns.count("tags") == 1
         assert get_source_states(connection) == {"pythonrabota": 2476}
         row = connection.execute(
             """
-            SELECT status, target_message_id, filter_category
+            SELECT status, target_message_id, filter_category, tags
             FROM published_posts
             WHERE source = 'pythonrabota' AND source_message_id = 2476
             """
@@ -215,6 +216,7 @@ def test_init_db_migrates_old_published_posts_schema_idempotently(tmp_path):
         assert row["status"] == "sent"
         assert row["target_message_id"] == 900
         assert row["filter_category"] is None
+        assert row["tags"] is None
 
 
 def test_upsert_published_post_saves_filter_category_for_all_statuses(tmp_path):
@@ -272,3 +274,49 @@ def test_upsert_published_post_saves_filter_category_for_all_statuses(tmp_path):
                 status="sent",
                 filter_category="unknown",
             )
+
+
+def test_upsert_published_post_saves_tags_for_all_statuses(tmp_path):
+    with closing(connect_db(tmp_path / "test.sqlite3")) as connection:
+        init_db(connection)
+
+        for message_id, status, tags in (
+            (1, "sent", "python,devops"),
+            (2, "skipped", "php"),
+            (3, "failed", "unknown"),
+        ):
+            upsert_published_post(
+                connection,
+                source="pythonrabota",
+                source_message_id=message_id,
+                content_hash=f"hash-{message_id}",
+                status=status,
+                tags=tags,
+            )
+        connection.commit()
+
+        rows = {
+            row["source_message_id"]: row["tags"]
+            for row in connection.execute(
+                "SELECT source_message_id, tags FROM published_posts"
+            ).fetchall()
+        }
+        assert rows == {1: "python,devops", 2: "php", 3: "unknown"}
+
+        upsert_published_post(
+            connection,
+            source="pythonrabota",
+            source_message_id=3,
+            content_hash="hash-3",
+            status="sent",
+            tags="",
+        )
+        connection.commit()
+        row = connection.execute(
+            """
+            SELECT tags
+            FROM published_posts
+            WHERE source = 'pythonrabota' AND source_message_id = 3
+            """
+        ).fetchone()
+        assert row["tags"] is None

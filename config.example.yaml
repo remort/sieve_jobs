@@ -5,11 +5,15 @@ request_delay_sec: 1.5
 initial_mode: new_only   # new_only | backfill
 backfill_posts: 50       # used when initial_mode is backfill or command is backfill
 filter_mode: "off"       # off | shadow | enforce
+tag_mode: "off"          # off | shadow | enforce; requires filter_mode != off
+target_tags: ["python", "devops"]  # OR: at least one tag must match
+tag_threshold: 0.8       # minimum tag confidence
 
 # Bot token is read from the TELEGRAM_BOT_TOKEN environment variable.
 # Groq filter settings are read from FILTER_API_KEY (required when filter_mode is not off),
-# FILTER_BASE_URL (default: https://api.groq.com/openai/v1)
-# and FILTER_MODEL (default: openai/gpt-oss-20b).
+# FILTER_BASE_URL (default: https://api.groq.com/openai/v1),
+# FILTER_MODEL (default: openai/gpt-oss-20b)
+# and FILTER_TAG_MODEL (optional, defaults to FILTER_MODEL).
 
 sources:
   - username: pythonrabota

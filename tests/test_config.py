@@ -6,9 +6,11 @@ from sieve_jobs.config import (
     BOT_TOKEN_ENV,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
+    DEFAULT_TAG_THRESHOLD,
     FILTER_API_KEY_ENV,
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
+    FILTER_TAG_MODEL_ENV,
     ConfigError,
     load_config,
 )
@@ -114,6 +116,7 @@ def clear_filter_env(monkeypatch):
     monkeypatch.delenv(FILTER_API_KEY_ENV, raising=False)
     monkeypatch.delenv(FILTER_BASE_URL_ENV, raising=False)
     monkeypatch.delenv(FILTER_MODEL_ENV, raising=False)
+    monkeypatch.delenv(FILTER_TAG_MODEL_ENV, raising=False)
 
 
 def test_filter_mode_defaults_to_off_without_api_key(tmp_path, monkeypatch):
@@ -173,4 +176,71 @@ def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
     assert config.filter_api_key == "gsk-secret"
     assert config.filter_base_url == "http://localhost:11434/v1"
     assert config.filter_model == "qwen2.5:7b"
+    assert config.filter_tag_model is None
     assert "gsk-secret" not in repr(config)
+
+
+def test_reads_tag_settings_and_normalizes_target_tags(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-secret")
+    monkeypatch.setenv(FILTER_TAG_MODEL_ENV, " llama-3.1-8b-instant ")
+    body = BASE_CONFIG + """
+filter_mode: "shadow"
+tag_mode: "shadow"
+target_tags: ["Python", "dev-ops", "tech support", "python3"]
+tag_threshold: 0.75
+"""
+    config = load_config(write_config(tmp_path, body))
+
+    assert config.tag_mode == "shadow"
+    assert config.target_tags == ("python", "devops", "support")
+    assert config.tag_threshold == 0.75
+    assert config.filter_tag_model == "llama-3.1-8b-instant"
+
+
+def test_tag_settings_default_to_off(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    config = load_config(write_config(tmp_path, BASE_CONFIG))
+
+    assert config.tag_mode == "off"
+    assert config.target_tags == ()
+    assert config.tag_threshold == DEFAULT_TAG_THRESHOLD
+
+
+def test_rejects_invalid_tag_mode_and_threshold(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    body = BASE_CONFIG + """
+filter_mode: "shadow"
+tag_mode: "dry"
+target_tags: ["python"]
+"""
+    with pytest.raises(ConfigError, match="tag_mode"):
+        load_config(write_config(tmp_path, body))
+
+    body = BASE_CONFIG + """
+filter_mode: "shadow"
+tag_mode: "shadow"
+target_tags: ["python"]
+tag_threshold: 1.5
+"""
+    with pytest.raises(ConfigError, match="tag_threshold"):
+        load_config(write_config(tmp_path, body))
+
+
+def test_tag_mode_requires_filter_mode_and_target_tags(tmp_path, monkeypatch):
+    clear_filter_env(monkeypatch)
+    body = BASE_CONFIG + """
+tag_mode: "shadow"
+target_tags: ["python"]
+"""
+    with pytest.raises(ConfigError, match="filter_mode"):
+        load_config(write_config(tmp_path, body))
+
+    monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-secret")
+    body = BASE_CONFIG + """
+filter_mode: "shadow"
+tag_mode: "shadow"
+target_tags: []
+"""
+    with pytest.raises(ConfigError, match="target_tags"):
+        load_config(write_config(tmp_path, body))

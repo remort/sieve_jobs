@@ -48,5 +48,6 @@ class ChannelReader:
                 break
 
             yield messages
+
             pages_read += 1
             cursor = min_id

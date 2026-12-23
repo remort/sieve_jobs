@@ -12,6 +12,8 @@ from sieve_jobs.filtering import (
     ClassificationError,
     ClassificationResult,
     GroqClassifier,
+    Tag,
+    TagClassificationResult,
     clean_post_text,
     should_filter,
 )
@@ -69,6 +71,7 @@ def make_classifier(
     *,
     max_retries: int = 3,
     retry_delay_sec: float = 1.0,
+    tag_model: str | None = None,
 ) -> tuple[GroqClassifier, FakeSession, list[float]]:
     session = FakeSession(responses)
     sleeps: list[float] = []
@@ -76,6 +79,7 @@ def make_classifier(
         API_KEY,
         base_url="https://api.groq.com/openai/v1/",
         model="openai/gpt-oss-20b",
+        tag_model=tag_model,
         timeout=12.0,
         max_retries=max_retries,
         retry_delay_sec=retry_delay_sec,
@@ -263,3 +267,101 @@ def test_should_filter_requires_filtered_category_and_threshold() -> None:
     assert not should_filter("resume", 0.79)
     assert not should_filter("vacancy", 0.99)
     assert not should_filter("other", 0.99)
+
+
+def test_classify_tags_sends_tag_prompt_and_parses_tags() -> None:
+    classifier, session, sleeps = make_classifier(
+        [
+            json_response(
+                {
+                    "tags": [
+                        {"name": "Python", "confidence": 0.95},
+                        {"name": "DevOps", "confidence": 0.72},
+                    ],
+                    "reason": "вакансия Python-разработчика",
+                }
+            )
+        ]
+    )
+
+    result = classifier.classify_tags("<b>Ищем Python-разработчика</b>")
+
+    assert result == TagClassificationResult(
+        tags=(
+            Tag(name="python", confidence=0.95),
+            Tag(name="devops", confidence=0.72),
+        ),
+        reason="вакансия Python-разработчика",
+    )
+    assert result.confident_tags(threshold=0.8) == ("python",)
+    assert result.confident_tags(threshold=0.7) == ("python", "devops")
+    assert sleeps == []
+    assert len(session.calls) == 1
+    call = session.calls[0]
+    assert call["json"]["model"] == "openai/gpt-oss-20b"
+    messages = call["json"]["messages"]
+    assert "теги" in messages[0]["content"].lower()
+    assert messages[1] == {
+        "role": "user",
+        "content": "Ищем Python-разработчика",
+    }
+
+
+def test_classify_tags_uses_separate_tag_model_and_normalizes_aliases() -> None:
+    classifier, session, _ = make_classifier(
+        [
+            json_response(
+                {
+                    "tags": [
+                        {"name": "golang", "confidence": 0.9},
+                        {"name": "tech support", "confidence": 0.8},
+                        "js",
+                    ],
+                    "reason": "вакансия",
+                }
+            )
+        ],
+        tag_model="llama-3.1-8b-instant",
+    )
+
+    result = classifier.classify_tags("Ищем Go-разработчика")
+
+    assert session.calls[0]["json"]["model"] == "llama-3.1-8b-instant"
+    assert [tag.name for tag in result.tags] == [
+        "go",
+        "support",
+        "javascript",
+    ]
+    assert result.tags[2].confidence == 1.0
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"reason": "x"},
+        {"tags": "python", "reason": "x"},
+        {"tags": [{"name": "python", "confidence": 1.5}], "reason": "x"},
+        {"tags": [{"name": "python", "confidence": "high"}], "reason": "x"},
+        {"tags": [{"name": "", "confidence": 0.9}], "reason": "x"},
+        {"tags": [123], "reason": "x"},
+        {"tags": []},
+    ],
+)
+def test_classify_tags_validates_model_json_fields(
+    payload: dict[str, Any],
+) -> None:
+    classifier, _, _ = make_classifier([json_response(payload)])
+
+    with pytest.raises(ClassificationError):
+        classifier.classify_tags("post")
+
+
+def test_classify_tags_raises_on_broken_model_json() -> None:
+    classifier, session, _ = make_classifier(
+        [FakeResponse(content='{"tags": [')]
+    )
+
+    with pytest.raises(ClassificationError, match="tag classifier returned invalid JSON"):
+        classifier.classify_tags("post")
+
+    assert len(session.calls) == 1

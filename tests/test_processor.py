@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -9,7 +8,6 @@ from typing import Any
 
 import pytest
 
-import sieve_jobs.processor as processor_module
 from sieve_jobs.bot_api import BotApiError
 from sieve_jobs.config import Config, SourceConfig
 from sieve_jobs.db import (
@@ -21,7 +19,12 @@ from sieve_jobs.db import (
     update_source_cursor,
 )
 from sieve_jobs.fetcher import FetchError
-from sieve_jobs.filtering import ClassificationError, ClassificationResult
+from sieve_jobs.filtering import (
+    ClassificationError,
+    ClassificationResult,
+    Tag,
+    TagClassificationResult,
+)
 from sieve_jobs.models import ChannelMessage, MessageKind
 from sieve_jobs.processor import PassResult, process_pass, run_poll
 
@@ -144,6 +147,9 @@ def make_config(
     poll_interval_sec: float = 30.0,
     filter_mode: str = "off",
     filter_api_key: str | None = None,
+    tag_mode: str = "off",
+    target_tags: tuple[str, ...] = (),
+    tag_threshold: float = 0.8,
 ) -> Config:
     return Config(
         target_channel="@target",
@@ -156,6 +162,9 @@ def make_config(
         bot_token="secret-token",
         filter_mode=filter_mode,
         filter_api_key=filter_api_key,
+        tag_mode=tag_mode,
+        target_tags=target_tags,
+        tag_threshold=tag_threshold,
     )
 
 
@@ -165,10 +174,15 @@ class FakeClassifier:
         outcomes: list[ClassificationResult | Exception] | None = None,
         *,
         default: ClassificationResult | Exception | None = None,
+        tag_outcomes: list[TagClassificationResult | Exception] | None = None,
+        tag_default: TagClassificationResult | Exception | None = None,
     ) -> None:
         self.outcomes = list(outcomes or [])
         self.default = default
         self.calls: list[str] = []
+        self.tag_outcomes = list(tag_outcomes or [])
+        self.tag_default = tag_default
+        self.tag_calls: list[str] = []
 
     def classify(self, text_html: str) -> ClassificationResult:
         self.calls.append(text_html)
@@ -183,13 +197,32 @@ class FakeClassifier:
             raise outcome
         return outcome
 
+    def classify_tags(self, text_html: str) -> TagClassificationResult:
+        self.tag_calls.append(text_html)
+        outcome = (
+            self.tag_outcomes.pop(0)
+            if self.tag_outcomes
+            else self.tag_default
+        )
+        if outcome is None:
+            return TagClassificationResult(
+                tags=(Tag("python", 0.95),),
+                reason="вакансия Python-разработчика",
+            )
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
 
 def sent_message_ids(sender: FakeSender) -> list[int]:
     message_ids: list[int] = []
+
     for call in sender.calls:
-        match = re.search(r"post (\d+)", call["text"])
-        assert match is not None
-        message_ids.append(int(match.group(1)))
+        text = call["text"]
+        start = text.index("post ") + len("post ")
+        raw_id = text[start:].split("<", 1)[0].strip()
+        assert raw_id.isdigit()
+        message_ids.append(int(raw_id))
 
     return message_ids
 
@@ -400,7 +433,13 @@ def test_database_failure_rolls_back_post_status_and_cursor_atomically(
     def fail_cursor_update(*args: Any, **kwargs: Any) -> None:
         raise sqlite3.OperationalError("disk I/O error")
 
-    monkeypatch.setattr(processor_module, "update_source_cursor", fail_cursor_update)
+    import sieve_jobs.processor.cursor as cursor_module
+
+    monkeypatch.setattr(
+        cursor_module,
+        "update_source_cursor",
+        fail_cursor_update,
+    )
 
     result = process_pass(
         connection=connection,
@@ -1000,6 +1039,317 @@ def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
     assert filtered_posts[0].category == "resume"
     assert filtered_posts[0].confidence == 0.91
     assert filtered_posts[0].reason == "резюме соискателя"
+    assert get_source_states(connection) == {source: 1}
+    row = connection.execute(
+        "SELECT COUNT(*) AS count FROM published_posts"
+    ).fetchone()
+    assert row["count"] == 0
+
+
+def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+            ClassificationResult("resume", 0.93, "резюме"),
+        ],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("python", 0.96),),
+                reason="нужен Python-разработчик",
+            )
+        ],
+    )
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2),
+                make_message(source, 3),
+            ]
+        }
+    )
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="shadow",
+            filter_api_key="gsk-test",
+            tag_mode="shadow",
+            target_tags=("python", "devops"),
+        ),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert len(classifier.calls) == 2
+    assert len(classifier.tag_calls) == 1
+    assert sent_message_ids(sender) == [2, 3]
+    assert "Категория: vacancy\nТеги: python" in sender.calls[0]["text"]
+    assert "Категория: resume" in sender.calls[1]["text"]
+    assert "Теги:" not in sender.calls[1]["text"]
+    assert result.published == 2
+    assert result.filtered == 0
+
+    rows = {
+        row["source_message_id"]: (row["status"], row["filter_category"], row["tags"])
+        for row in connection.execute(
+            """
+            SELECT source_message_id, status, filter_category, tags
+            FROM published_posts
+            """
+        ).fetchall()
+    }
+    assert rows[2] == ("sent", "vacancy", "python")
+    assert rows[3] == ("sent", "resume", None)
+
+
+def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+            ClassificationResult("vacancy", 0.95, "вакансия"),
+        ],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("php", 0.94), Tag("backend", 0.9)),
+                reason="PHP-разработчик",
+            ),
+            TagClassificationResult(
+                tags=(Tag("devops", 0.92),),
+                reason="DevOps-инженер",
+            ),
+            TagClassificationResult(
+                tags=(Tag("python", 0.95), Tag("php", 0.88)),
+                reason="Python и PHP",
+            ),
+        ],
+    )
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2),
+                make_message(source, 3),
+                make_message(source, 4),
+            ]
+        }
+    )
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="enforce",
+            filter_api_key="gsk-test",
+            tag_mode="enforce",
+            target_tags=("python", "devops"),
+        ),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert sent_message_ids(sender) == [3, 4]
+    assert result.published == 2
+    assert result.filtered == 1
+    assert result.skipped == 1
+    assert get_source_states(connection) == {source: 4}
+    assert "Теги: devops" in sender.calls[0]["text"]
+    assert "Теги: python,php" in sender.calls[1]["text"]
+
+    rows = {
+        row["source_message_id"]: (
+            row["status"],
+            row["filter_category"],
+            row["tags"],
+            row["error"],
+        )
+        for row in connection.execute(
+            """
+            SELECT source_message_id, status, filter_category, tags, error
+            FROM published_posts
+            """
+        ).fetchall()
+    }
+    assert rows[2] == (
+        "skipped",
+        "vacancy",
+        "php,backend",
+        "tags not in target_tags: php,backend",
+    )
+    assert rows[3] == ("sent", "vacancy", "devops", None)
+    assert rows[4] == ("sent", "vacancy", "python,php", None)
+
+
+def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
+    tmp_path: Path,
+    connection,
+    caplog,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[ClassificationError("tag provider down")],
+    )
+    reader = FakeReader({source: [make_message(source, 2)]})
+    sender = FakeSender()
+
+    with caplog.at_level("INFO", logger="sieve_jobs.processor"):
+        result = process_pass(
+            connection=connection,
+            config=make_config(
+                tmp_path,
+                filter_mode="enforce",
+                filter_api_key="gsk-test",
+                tag_mode="enforce",
+                target_tags=("python",),
+            ),
+            reader=reader,
+            publisher=sender,
+            classifier=classifier,  # type: ignore[arg-type]
+        )
+
+    assert result.ok
+    assert result.published == 1
+    assert result.filtered == 0
+    assert result.failed == 0
+    assert sent_message_ids(sender) == [2]
+    assert "Теги: unknown" in sender.calls[0]["text"]
+    assert get_source_states(connection) == {source: 2}
+    row = connection.execute(
+        """
+        SELECT status, filter_category, tags
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["status"] == "sent"
+    assert row["filter_category"] == "vacancy"
+    assert row["tags"] == "unknown"
+    assert any(
+        "source=pythonrabota id=2" in record.message
+        and "result=tag_classification_failed" in record.message
+        and "tag provider down" in record.message
+        for record in caplog.records
+    )
+
+
+def test_low_confidence_tags_publish_vacancy_with_unclear_tags(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("php", 0.5),),
+                reason="возможно PHP",
+            )
+        ],
+    )
+    reader = FakeReader({source: [make_message(source, 2)]})
+    sender = FakeSender()
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="enforce",
+            filter_api_key="gsk-test",
+            tag_mode="enforce",
+            target_tags=("python",),
+            tag_threshold=0.8,
+        ),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert result.published == 1
+    assert sent_message_ids(sender) == [2]
+    row = connection.execute(
+        """
+        SELECT tags
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    ).fetchone()
+    assert row["tags"] == "unclear"
+
+
+def test_dry_run_enforce_tag_filter_shows_tags_without_writing_db(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    ensure_sources(connection, [source])
+    update_source_cursor(connection, source, 1)
+    connection.commit()
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("php", 0.94),),
+                reason="PHP-разработчик",
+            )
+        ],
+    )
+    reader = FakeReader({source: [make_message(source, 2)]})
+
+    result = process_pass(
+        connection=connection,
+        config=make_config(
+            tmp_path,
+            filter_mode="enforce",
+            filter_api_key="gsk-test",
+            tag_mode="enforce",
+            target_tags=("python",),
+        ),
+        reader=reader,
+        publisher=None,
+        classifier=classifier,  # type: ignore[arg-type]
+        dry_run=True,
+    )
+
+    assert result.ok
+    assert result.dry_run
+    assert result.filtered == 1
+    assert result.skipped == 1
+    filtered_posts = result.source_results[0].filtered_posts
+    assert len(filtered_posts) == 1
+    assert filtered_posts[0].message_id == 2
+    assert filtered_posts[0].category == "vacancy"
+    assert filtered_posts[0].reason == "tags not in target_tags: php"
+    assert filtered_posts[0].tags == "php"
     assert get_source_states(connection) == {source: 1}
     row = connection.execute(
         "SELECT COUNT(*) AS count FROM published_posts"
