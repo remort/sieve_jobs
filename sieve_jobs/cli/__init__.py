@@ -16,6 +16,7 @@ from ..config import (
 from ..db import Database, connect_db, init_db
 from ..fetcher import TelegramWebFetcher
 from ..filtering import GroqClassifier
+from ..health_server import start_health_server, stop_health_server
 from ..logging_config import configure_logging
 from ..processor import PassResult, process_pass, run_poll
 from ..reader import ChannelReader
@@ -89,11 +90,12 @@ async def _run(args: argparse.Namespace) -> int:
     if uses_backfill and config.backfill_posts <= 0:
         raise ConfigError("backfill_posts must be greater than zero for backfill")
 
-    await report_public_ip()
-
     connection = await connect_db(config.database_path)
+    health_server: asyncio.Server | None = None
     try:
         await init_db(connection)
+        health_server = await start_health_server()
+        await report_public_ip()
         reader = build_reader(config)
         publisher = None if args.dry_run else build_publisher(config)
         classifier = build_classifier(config)
@@ -118,6 +120,8 @@ async def _run(args: argparse.Namespace) -> int:
             force_backfill=args.command == "backfill",
         )
     finally:
+        if health_server is not None:
+            await stop_health_server(health_server)
         await connection.close()
 
 

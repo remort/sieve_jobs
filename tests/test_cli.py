@@ -72,7 +72,18 @@ def default_sources_env(monkeypatch):
     async def skip_startup_ip() -> None:
         return None
 
+    class FakeHealthServer:
+        pass
+
+    async def fake_start_health_server() -> FakeHealthServer:
+        return FakeHealthServer()
+
+    async def fake_stop_health_server(server: FakeHealthServer) -> None:
+        return None
+
     monkeypatch.setattr(cli_module, "report_public_ip", skip_startup_ip)
+    monkeypatch.setattr(cli_module, "start_health_server", fake_start_health_server)
+    monkeypatch.setattr(cli_module, "stop_health_server", fake_stop_health_server)
 
 
 def write_config(tmp_path: Path) -> Path:
