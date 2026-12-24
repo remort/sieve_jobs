@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import math
-import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
-import requests
+import httpx
 
 from ..config import DEFAULT_FILTER_BASE_URL, DEFAULT_FILTER_MODEL
 from .constants import (
@@ -23,6 +24,31 @@ from .models import (
     clean_post_text,
 )
 from .parsing import parse_model_content, parse_tags_content
+from .rate_limit import RateLimiter, get_global_rate_limiter
+
+logger = logging.getLogger(__name__)
+
+
+def _response_error_text(response: Any) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+
+    error = payload.get("error")
+    if isinstance(error, dict):
+        message = error.get("message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+
+    for key in ("message", "description"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+
+    return ""
 
 
 def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
@@ -63,8 +89,9 @@ class GroqClassifier:
         timeout: float = DEFAULT_TIMEOUT_SEC,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_delay_sec: float = DEFAULT_RETRY_DELAY_SEC,
-        session: requests.Session | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        session: httpx.AsyncClient | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         normalized_api_key = api_key.strip()
         normalized_base_url = base_url.strip().rstrip("/")
@@ -92,20 +119,32 @@ class GroqClassifier:
         self._timeout = timeout
         self._max_retries = max_retries
         self._retry_delay_sec = retry_delay_sec
-        self._session = session if session is not None else requests.Session()
+        self._session = session if session is not None else httpx.AsyncClient()
         self._sleep = sleep
+        self._rate_limiter = (
+            rate_limiter if rate_limiter is not None else get_global_rate_limiter()
+        )
+        self._request_lock = asyncio.Lock()
 
-    def classify(self, text_html: str) -> ClassificationResult:
+    async def classify(self, text_html: str) -> ClassificationResult:
         post_text = _prepare_text(text_html)
-        content = self._complete(SYSTEM_PROMPT, self._model, post_text)
+        content = await self._complete(SYSTEM_PROMPT, self._model, post_text)
         return parse_model_content(content)
 
-    def classify_tags(self, text_html: str) -> TagClassificationResult:
+    async def classify_tags(self, text_html: str) -> TagClassificationResult:
         post_text = _prepare_text(text_html)
-        content = self._complete(TAG_SYSTEM_PROMPT, self._tag_model, post_text)
+        content = await self._complete(TAG_SYSTEM_PROMPT, self._tag_model, post_text)
         return parse_tags_content(content)
 
-    def _complete(self, system_prompt: str, model: str, post_text: str) -> str:
+    async def _complete(
+        self, system_prompt: str, model: str, post_text: str
+    ) -> str:
+        async with self._request_lock:
+            return await self._complete_serialized(system_prompt, model, post_text)
+
+    async def _complete_serialized(
+        self, system_prompt: str, model: str, post_text: str
+    ) -> str:
         url = f"{self._base_url}/chat/completions"
         payload = {
             "model": model,
@@ -122,34 +161,65 @@ class GroqClassifier:
         }
         attempt = 0
         while True:
+            await self._rate_limiter.acquire()
             try:
-                response = self._session.post(
+                response = await self._session.post(
                     url, json=payload, headers=headers, timeout=self._timeout
                 )
-            except requests.RequestException as exc:
+            except httpx.HTTPError as exc:
+                safe_error = str(exc).replace(self._api_key, "<token>")
                 if attempt >= self._max_retries:
-                    error_text = str(exc).replace(self._api_key, "<token>")
+                    logger.error(
+                        "classification request failed after %s attempts "
+                        "model=%s reason=%s: %s",
+                        attempt + 1,
+                        model,
+                        type(exc).__name__,
+                        safe_error,
+                    )
                     raise ClassificationError(
                         f"classification request failed: "
-                        f"{type(exc).__name__}: {error_text}"
+                        f"{type(exc).__name__}: {safe_error}"
                     ) from exc
-                self._wait_before_retry(attempt, None)
+                await self._wait_before_retry(
+                    attempt,
+                    None,
+                    model=model,
+                    reason=f"{type(exc).__name__}: {safe_error}",
+                )
             else:
-                content = self._handle_response(response, attempt)
+                content = await self._handle_response(response, attempt, model)
                 if content is not None:
                     return content
             attempt += 1
 
-    def _handle_response(self, response: Any, attempt: int) -> str | None:
+    async def _handle_response(
+        self, response: Any, attempt: int, model: str
+    ) -> str | None:
         if response.status_code == 200:
             return self._extract_content(response)
+        reason = f"HTTP {response.status_code}"
+        error_text = _response_error_text(response)
+        if error_text:
+            reason = f"{reason}: {error_text}"
         if (
             response.status_code in RETRYABLE_STATUSES
             and attempt < self._max_retries
         ):
             retry_after = _parse_retry_after(response.headers)
-            self._wait_before_retry(attempt, retry_after)
+            await self._wait_before_retry(
+                attempt,
+                retry_after,
+                model=model,
+                reason=reason,
+            )
             return None
+        logger.error(
+            "classification request failed after %s attempts model=%s reason=%s",
+            attempt + 1,
+            model,
+            reason,
+        )
         raise ClassificationError(
             f"classification request failed with HTTP {response.status_code}"
         )
@@ -181,9 +251,26 @@ class GroqClassifier:
             raise ClassificationError("classification response has no content")
         return content
 
-    def _wait_before_retry(self, attempt: int, retry_after: float | None) -> None:
+    async def _wait_before_retry(
+        self,
+        attempt: int,
+        retry_after: float | None,
+        *,
+        model: str,
+        reason: str,
+    ) -> None:
         delay = self._retry_delay_sec * (2**attempt)
         if retry_after is not None:
             delay = max(delay, retry_after)
+        logger.warning(
+            "classification request retry %s/%s model=%s reason=%s "
+            "retry_after=%s delay=%.2fs",
+            attempt + 1,
+            self._max_retries,
+            model,
+            reason,
+            retry_after,
+            delay,
+        )
         if delay > 0:
-            self._sleep(delay)
+            await self._sleep(delay)

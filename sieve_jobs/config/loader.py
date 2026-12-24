@@ -16,6 +16,7 @@ from .values import (
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
+    SOURCES_ENV,
     VALID_FILTER_MODES,
     VALID_INITIAL_MODES,
     VALID_TAG_MODES,
@@ -92,24 +93,27 @@ def _parse_target_tags(raw_tags: Any) -> tuple[str, ...]:
     return tuple(tags)
 
 
-def _parse_sources(raw_sources: Any) -> tuple[SourceConfig, ...]:
-    if not isinstance(raw_sources, list) or not raw_sources:
-        raise ConfigError("sources must be a non-empty list")
+def _parse_sources(raw_sources: str | None) -> tuple[SourceConfig, ...]:
+    if raw_sources is None or not raw_sources.strip():
+        raise ConfigError(f"environment variable {SOURCES_ENV} is not set")
+
+    items: list[str] = []
+    for line in raw_sources.splitlines():
+        items.extend(part.strip() for part in line.split(",") if part.strip())
+    if not items:
+        raise ConfigError(
+            f"environment variable {SOURCES_ENV} must contain at least one source"
+        )
 
     sources: list[SourceConfig] = []
     seen: set[str] = set()
-    for index, item in enumerate(raw_sources, start=1):
-        if not isinstance(item, dict):
-            raise ConfigError(f"sources[{index}] must be a mapping with a username")
-        raw_username = item.get("username")
-        if not isinstance(raw_username, str):
-            raise ConfigError(f"sources[{index}].username must be a string")
-        username = raw_username.strip().lstrip("@")
+    for index, raw_username in enumerate(items, start=1):
+        username = raw_username.lstrip("@")
         if not username:
-            raise ConfigError(f"sources[{index}].username must not be empty")
+            raise ConfigError(f"{SOURCES_ENV}[{index}] must not be empty")
         if not is_valid_username(username):
             raise ConfigError(
-                f"sources[{index}].username contains invalid characters: "
+                f"{SOURCES_ENV}[{index}] contains invalid characters: "
                 f"{username!r}"
             )
         key = username.casefold()
@@ -188,7 +192,7 @@ def _build_config(
     require_bot_token: bool,
 ) -> Config:
     target_channel = _parse_target_channel(data)
-    sources = _parse_sources(data.get("sources"))
+    sources = _parse_sources(_env_value(SOURCES_ENV))
     database_path = _parse_database_path(data, config_path)
 
     poll_interval_sec = _positive_number(

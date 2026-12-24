@@ -11,9 +11,15 @@ from sieve_jobs.config import (
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
+    SOURCES_ENV,
     ConfigError,
     load_config,
 )
+
+
+@pytest.fixture(autouse=True)
+def default_sources_env(monkeypatch):
+    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,@devs_it")
 
 
 def write_config(tmp_path: Path, body: str) -> Path:
@@ -29,9 +35,6 @@ poll_interval_sec: 30
 request_delay_sec: 0.5
 initial_mode: new_only
 backfill_posts: 10
-sources:
-  - username: pythonrabota
-  - username: "@devs_it"
 """
 
 
@@ -64,11 +67,9 @@ def test_reads_bot_token_from_env_and_requires_it(tmp_path, monkeypatch):
 
 def test_rejects_duplicate_sources_case_insensitively(tmp_path, monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    body = BASE_CONFIG.replace(
-        "  - username: \"@devs_it\"", "  - username: \"@devs_it\"\n  - username: DEVS_IT"
-    )
+    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,@devs_it,DEVS_IT")
     with pytest.raises(ConfigError, match="duplicate source"):
-        load_config(write_config(tmp_path, body))
+        load_config(write_config(tmp_path, BASE_CONFIG))
 
 
 def test_rejects_invalid_initial_mode(tmp_path, monkeypatch):
@@ -80,35 +81,42 @@ def test_rejects_invalid_initial_mode(tmp_path, monkeypatch):
 
 def test_rejects_missing_sources(tmp_path, monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    with pytest.raises(ConfigError, match="sources"):
-        load_config(write_config(tmp_path, "target_channel: '@target'\nsources: []\n"))
+    monkeypatch.delenv(SOURCES_ENV, raising=False)
+    with pytest.raises(ConfigError, match=SOURCES_ENV):
+        load_config(write_config(tmp_path, BASE_CONFIG))
 
 
-def test_example_config_contains_all_sources(monkeypatch):
+def test_example_config_loads_sources_from_env(monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
     monkeypatch.delenv(FILTER_API_KEY_ENV, raising=False)
     example = Path(__file__).resolve().parent.parent / "config.example.yaml"
     config = load_config(example)
-    assert len(config.sources) == 16
+    assert [source.username for source in config.sources] == [
+        "pythonrabota",
+        "devs_it",
+    ]
     assert config.filter_mode == "off"
-    assert {source.username for source in config.sources} == {
+
+
+def test_sources_env_supports_newlines_and_rejects_invalid_values(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setenv(SOURCES_ENV, " @pythonrabota\n devs_it , forpython ")
+    config = load_config(write_config(tmp_path, BASE_CONFIG))
+    assert [source.username for source in config.sources] == [
         "pythonrabota",
         "devs_it",
         "forpython",
-        "pypijob",
-        "opento_dev",
-        "Remoteit",
-        "jobs404",
-        "python_vakansii_jobs",
-        "pydevjob",
-        "back_rabota",
-        "runello_rus_python",
-        "django_jobs_board",
-        "python_djangojobs",
-        "jobGeeks",
-        "remote_python_jobs",
-        "dexjobs",
-    }
+    ]
+
+    monkeypatch.setenv(SOURCES_ENV, "bad-user")
+    with pytest.raises(ConfigError, match=SOURCES_ENV):
+        load_config(write_config(tmp_path, BASE_CONFIG))
+
+    monkeypatch.setenv(SOURCES_ENV, " , \n ")
+    with pytest.raises(ConfigError, match=SOURCES_ENV):
+        load_config(write_config(tmp_path, BASE_CONFIG))
 
 
 def clear_filter_env(monkeypatch):

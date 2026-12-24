@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import sqlite3
-
-from ..db import update_source_cursor
+from ..db import Database, Transaction, update_source_cursor
 
 
-def advance_cursor(
-    connection: sqlite3.Connection,
+async def advance_cursor(
+    connection: Database | Transaction,
     source: str,
     current_cursor: int,
     message_id: int,
@@ -15,5 +13,5 @@ def advance_cursor(
     if new_cursor <= current_cursor:
         return current_cursor
 
-    update_source_cursor(connection, source, new_cursor)
+    await update_source_cursor(connection, source, new_cursor)
     return new_cursor

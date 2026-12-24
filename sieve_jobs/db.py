@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
+from typing import Any, TypeVar
+
+import aiosqlite
 
 VALID_POST_STATUSES = frozenset({"sent", "skipped", "failed"})
 VALID_FILTER_CATEGORIES = frozenset(
@@ -32,12 +38,115 @@ CREATE TABLE IF NOT EXISTS published_posts (
 );
 """
 
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+class Transaction:
+    """Unlocked connection wrapper used inside `Database.transaction()`."""
+
+    def __init__(self, connection: aiosqlite.Connection) -> None:
+        self._connection = connection
+
+    async def execute(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> aiosqlite.Cursor:
+        return await self._connection.execute(sql, parameters)
+
+    async def fetchone(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> sqlite3.Row | None:
+        cursor = await self.execute(sql, parameters)
+        return await cursor.fetchone()
+
+    async def fetchall(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> list[sqlite3.Row]:
+        cursor = await self.execute(sql, parameters)
+        return await cursor.fetchall()
+
+
+class Database:
+    """Single aiosqlite connection serialized by one asyncio lock."""
+
+    def __init__(self, connection: aiosqlite.Connection) -> None:
+        self._connection = connection
+        self._lock = asyncio.Lock()
+
+    @property
+    def in_transaction(self) -> bool:
+        return bool(self._connection.in_transaction)
+
+    async def execute(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> aiosqlite.Cursor:
+        async with self._lock:
+            return await self._connection.execute(sql, parameters)
+
+    async def executescript(self, script: str) -> None:
+        async with self._lock:
+            await self._connection.executescript(script)
+
+    async def fetchone(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> sqlite3.Row | None:
+        async with self._lock:
+            cursor = await self._connection.execute(sql, parameters)
+            return await cursor.fetchone()
+
+    async def fetchall(
+        self,
+        sql: str,
+        parameters: tuple[Any, ...] = (),
+    ) -> list[sqlite3.Row]:
+        async with self._lock:
+            cursor = await self._connection.execute(sql, parameters)
+            return await cursor.fetchall()
+
+    async def commit(self) -> None:
+        async with self._lock:
+            await self._connection.commit()
+
+    async def close(self) -> None:
+        async with self._lock:
+            await self._connection.close()
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[Transaction]:
+        async with self._lock:
+            await self._connection.execute("BEGIN")
+            tx = Transaction(self._connection)
+            try:
+                yield tx
+                await self._connection.execute("COMMIT")
+            except BaseException:
+                await self._connection.execute("ROLLBACK")
+                raise
+
+
+def with_transaction(func: _F) -> _F:
+    @wraps(func)
+    async def wrapper(connection: Database, *args: Any, **kwargs: Any) -> Any:
+        async with connection.transaction() as tx:
+            return await func(tx, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def connect_db(path: str | Path) -> sqlite3.Connection:
+async def connect_db(path: str | Path) -> Database:
     db_path = Path(path).expanduser()
 
     if str(db_path) != ":memory:":
@@ -46,84 +155,85 @@ def connect_db(path: str | Path) -> sqlite3.Connection:
     else:
         target = ":memory:"
 
-    connection = sqlite3.connect(target)
+    connection = await aiosqlite.connect(target, isolation_level=None)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
+    await connection.execute("PRAGMA foreign_keys = ON")
+    await connection.execute("PRAGMA busy_timeout = 5000")
 
-    return connection
+    return Database(connection)
 
 
-def _migrate_published_posts(connection: sqlite3.Connection) -> None:
-    columns = {
-        row[1]
-        for row in connection.execute("PRAGMA table_info(published_posts)").fetchall()
-    }
+async def _migrate_published_posts(connection: Database | Transaction) -> None:
+    rows = await connection.fetchall("PRAGMA table_info(published_posts)")
+    columns = {row["name"] for row in rows}
 
     if "filter_category" not in columns:
-        connection.execute(
+        await connection.execute(
             "ALTER TABLE published_posts ADD COLUMN filter_category TEXT"
         )
 
     if "tags" not in columns:
-        connection.execute("ALTER TABLE published_posts ADD COLUMN tags TEXT")
+        await connection.execute("ALTER TABLE published_posts ADD COLUMN tags TEXT")
 
 
-def init_db(connection: sqlite3.Connection) -> None:
-    connection.executescript(SCHEMA)
-    _migrate_published_posts(connection)
-    connection.commit()
+async def init_db(connection: Database) -> None:
+    await connection.executescript(SCHEMA)
+    await _migrate_published_posts(connection)
+    await connection.commit()
 
 
-def get_source_states(connection: sqlite3.Connection) -> dict[str, int]:
-    rows = connection.execute(
+async def get_source_states(
+    connection: Database | Transaction,
+) -> dict[str, int]:
+    rows = await connection.fetchall(
         "SELECT source, last_seen_id FROM source_state ORDER BY source"
-    ).fetchall()
+    )
 
     return {row["source"]: row["last_seen_id"] for row in rows}
 
 
-def ensure_sources(
-    connection: sqlite3.Connection, usernames: Iterable[str]
+@with_transaction
+async def ensure_sources(
+    connection: Transaction, usernames: Iterable[str]
 ) -> dict[str, int]:
     now = utc_now_iso()
     names = list(usernames)
 
-    with connection:
-        for username in names:
-            connection.execute(
-                """
-                INSERT INTO source_state (source, last_seen_id, updated_at)
-                VALUES (?, 0, ?)
-                ON CONFLICT(source) DO NOTHING
-                """,
-                (username, now),
-            )
+    for username in names:
+        await connection.execute(
+            """
+            INSERT INTO source_state (source, last_seen_id, updated_at)
+            VALUES (?, 0, ?)
+            ON CONFLICT(source) DO NOTHING
+            """,
+            (username, now),
+        )
 
     states: dict[str, int] = {}
 
     for username in names:
-        row = connection.execute(
+        row = await connection.fetchone(
             "SELECT last_seen_id FROM source_state WHERE source = ?",
             (username,),
-        ).fetchone()
+        )
         states[username] = int(row["last_seen_id"]) if row is not None else 0
 
     return states
 
 
-def get_post_status(
-    connection: sqlite3.Connection,
+async def get_post_status(
+    connection: Database | Transaction,
     source: str,
     source_message_id: int,
 ) -> str | None:
-    row = connection.execute(
+    row = await connection.fetchone(
         """
         SELECT status
         FROM published_posts
         WHERE source = ? AND source_message_id = ?
         """,
         (source, source_message_id),
-    ).fetchone()
+    )
 
     if row is None:
         return None
@@ -145,8 +255,8 @@ def _validate_post_fields(
         raise ValueError(f"invalid filter category: {filter_category!r}")
 
 
-def upsert_published_post(
-    connection: sqlite3.Connection,
+async def upsert_published_post(
+    connection: Database | Transaction,
     *,
     source: str,
     source_message_id: int,
@@ -166,7 +276,7 @@ def upsert_published_post(
         normalized_tags = None
 
     timestamp = created_at if created_at is not None else utc_now_iso()
-    connection.execute(
+    await connection.execute(
         """
         INSERT INTO published_posts (
             source,
@@ -205,12 +315,12 @@ def upsert_published_post(
     )
 
 
-def update_source_cursor(
-    connection: sqlite3.Connection,
+async def update_source_cursor(
+    connection: Database | Transaction,
     source: str,
     last_seen_id: int,
 ) -> None:
-    connection.execute(
+    await connection.execute(
         """
         UPDATE source_state
         SET last_seen_id = ?, updated_at = ?

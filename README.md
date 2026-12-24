@@ -40,7 +40,13 @@ cp config.example.yaml config.yaml
 export TELEGRAM_BOT_TOKEN="123456:replace-me"
 ```
 
-5. Если нужна фильтрация (`filter_mode: shadow` или `enforce`), создайте ключ в Groq Console и передайте его через окружение:
+5. Задайте список публичных каналов через переменную окружения `SOURCES` (через запятую, без `@`):
+
+```bash
+export SOURCES="pythonrabota,devs_it,forpython"
+```
+
+6. Если нужна фильтрация (`filter_mode: shadow` или `enforce`), создайте ключ в Groq Console и передайте его через окружение:
 
 ```bash
 export FILTER_API_KEY="gsk_replace-me"
@@ -56,10 +62,6 @@ request_delay_sec: 1.5
 initial_mode: new_only   # new_only | backfill
 backfill_posts: 50       # used when initial_mode is backfill or command is backfill
 filter_mode: "off"       # off | shadow | enforce
-
-sources:
-  - username: pythonrabota
-  - username: devs_it
 ```
 
 - `target_channel` — username или id целевого канала.
@@ -81,7 +83,12 @@ sources:
   - требует `filter_mode: shadow` или `enforce` и непустой `target_tags`.
 - `target_tags` — список тегов, хотя бы один из которых должен быть у вакансии (логика ИЛИ). Например, `["python", "devops"]`. Теги нормализуются к нижнему регистру, пробелы и дефисы заменяются на `_`; поддерживаются алиасы вроде `python3`, `js`, `golang`, `tech support` → `support`.
 - `tag_threshold` — минимальная уверенность тега, по умолчанию `0.8`.
-- `sources` — список публичных каналов без `@`.
+
+Список источников задаётся переменной окружения `SOURCES`: публичные каналы через запятую, можно в несколько строк; `@` в начале имени допускается:
+
+```bash
+export SOURCES="pythonrabota,devs_it,forpython"
+```
 
 Настройки классификатора передаются через переменные окружения:
 
@@ -93,6 +100,8 @@ export FILTER_TAG_MODEL="llama-3.1-8b-instant"                       # необ�
 ```
 
 Ключ `FILTER_API_KEY` не логируется и не хранится в `config.yaml`. Для локального Ollama укажите `FILTER_BASE_URL` и `FILTER_MODEL`, а в `FILTER_API_KEY` — любую непустую строку-заглушку.
+
+Все запросы к классификатору проходят через общий на процесс скользящий лимитер: по умолчанию не более 10 запросов за 60 секунд (free-план Groq для `openai/gpt-oss-20b`). Перед сетевым запросом и перед каждым повтором клиент ждёт свободный слот в окне; при ожидании в лог пишется `groq rate limiter wait=...`. Лимитер не отменяет дневной лимит Groq (100 запросов в сутки): он ограничивает только частоту запросов, а не их общее количество за день.
 
 ## Запуск
 

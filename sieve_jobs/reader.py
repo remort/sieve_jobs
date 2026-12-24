@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable
 
 from .fetcher import TelegramWebFetcher
 from .models import ChannelMessage
@@ -19,19 +19,19 @@ class ChannelReader:
         self._fetcher = fetcher
         self._parser = parser
 
-    def fetch_page(
+    async def fetch_page(
         self, username: str, *, before: int | None = None
     ) -> list[ChannelMessage]:
-        html = self._fetcher.fetch_page(username, before=before)
+        html = await self._fetcher.fetch_page(username, before=before)
         return self._parser(html)
 
-    def iter_history(
+    async def iter_history(
         self,
         username: str,
         *,
         before: int | None = None,
         max_pages: int | None = None,
-    ) -> Iterator[list[ChannelMessage]]:
+    ) -> AsyncIterator[list[ChannelMessage]]:
         if max_pages is not None and max_pages <= 0:
             return
 
@@ -39,7 +39,7 @@ class ChannelReader:
         pages_read = 0
 
         while max_pages is None or pages_read < max_pages:
-            messages = self.fetch_page(username, before=cursor)
+            messages = await self.fetch_page(username, before=cursor)
             if not messages:
                 break
 

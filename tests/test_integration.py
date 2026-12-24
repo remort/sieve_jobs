@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +36,7 @@ class FakeWebSession:
         self.pages = pages
         self.calls: list[dict[str, Any]] = []
 
-    def get(
+    async def get(
         self,
         url: str,
         *,
@@ -83,7 +82,7 @@ class FakeBotSession:
         self.calls: list[dict[str, Any]] = []
         self._next_message_id = 7000
 
-    def post(
+    async def post(
         self,
         url: str,
         *,
@@ -137,7 +136,7 @@ class FakeClassifier:
         self.result = result
         self.calls: list[str] = []
 
-    def classify(self, text_html: str) -> ClassificationResult:
+    async def classify(self, text_html: str) -> ClassificationResult:
         self.calls.append(text_html)
         return self.result
 
@@ -162,7 +161,7 @@ def extract_original_ids(calls: list[dict[str, Any]]) -> list[int]:
     return message_ids
 
 
-def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
+async def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
     tmp_path: Path,
 ) -> None:
     source = "runello_rus_python"
@@ -190,15 +189,16 @@ def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
         backfill_posts=1,
     )
 
-    with closing(connect_db(config.database_path)) as connection:
-        init_db(connection)
-        result = process_pass(
+    connection = await connect_db(config.database_path)
+    try:
+        await init_db(connection)
+        result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
             publisher=bot_client,
         )
-        second_result = process_pass(
+        second_result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -244,16 +244,16 @@ def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
             for button in rows[0]
         )
 
-        assert get_post_status(connection, source, 1971) == "sent"
-        assert get_source_states(connection) == {source: 1971}
-        row = connection.execute(
+        assert await get_post_status(connection, source, 1971) == "sent"
+        assert await get_source_states(connection) == {source: 1971}
+        row = await connection.fetchone(
             """
             SELECT content_hash, target_message_id
             FROM published_posts
             WHERE source = ? AND source_message_id = 1971
             """,
             (source,),
-        ).fetchone()
+        )
         content_hash = row["content_hash"]
         assert len(content_hash) == 64
         assert all(char in SHA256_HEX_CHARS for char in content_hash)
@@ -262,10 +262,12 @@ def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
         assert second_result.ok
         assert second_result.published == 0
         assert len(bot_session.calls) == 1
-        assert get_source_states(connection) == {source: 1971}
+        assert await get_source_states(connection) == {source: 1971}
+    finally:
+        await connection.close()
 
 
-def test_integration_paginates_posts_retries_429_and_skips_service(
+async def test_integration_paginates_posts_retries_429_and_skips_service(
     tmp_path: Path,
 ) -> None:
     source = "pythonrabota"
@@ -291,6 +293,10 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
         ]
     )
     sleeps: list[float] = []
+
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
     reader = ChannelReader(
         TelegramWebFetcher(
             request_delay_sec=0.0,
@@ -303,7 +309,7 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
         retry_delay_sec=0.0,
         rate_limit_sec=0.0,
         session=bot_session,  # type: ignore[arg-type]
-        sleep=sleeps.append,
+        sleep=record_sleep,
     )
     config = make_config(
         tmp_path,
@@ -312,13 +318,13 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
         backfill_posts=5,
     )
 
-    with closing(connect_db(config.database_path)) as connection:
-        init_db(connection)
-        ensure_sources(connection, [source])
-        update_source_cursor(connection, source, 2455)
-        connection.commit()
+    connection = await connect_db(config.database_path)
+    try:
+        await init_db(connection)
+        await ensure_sources(connection, [source])
+        await update_source_cursor(connection, source, 2455)
 
-        result = process_pass(
+        result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -348,12 +354,12 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
         ]
         assert extract_original_ids(bot_session.calls[1:]) == expected_ids
 
-        assert get_source_states(connection) == {source: 2496}
-        assert get_post_status(connection, source, 2463) == "skipped"
-        assert get_post_status(connection, source, 2496) == "sent"
+        assert await get_source_states(connection) == {source: 2496}
+        assert await get_post_status(connection, source, 2463) == "skipped"
+        assert await get_post_status(connection, source, 2496) == "sent"
         counts = {
             row["status"]: row["count"]
-            for row in connection.execute(
+            for row in await connection.fetchall(
                 """
                 SELECT status, COUNT(*) AS count
                 FROM published_posts
@@ -362,9 +368,11 @@ def test_integration_paginates_posts_retries_429_and_skips_service(
             )
         }
         assert counts == {"sent": 39, "skipped": 1}
+    finally:
+        await connection.close()
 
 
-def test_integration_enforce_publishes_vacancy_with_filter_category(
+async def test_integration_enforce_publishes_vacancy_with_filter_category(
     tmp_path: Path,
 ) -> None:
     source = "runello_rus_python"
@@ -401,9 +409,10 @@ def test_integration_enforce_publishes_vacancy_with_filter_category(
         filter_api_key="gsk-test",
     )
 
-    with closing(connect_db(config.database_path)) as connection:
-        init_db(connection)
-        result = process_pass(
+    connection = await connect_db(config.database_path)
+    try:
+        await init_db(connection)
+        result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -417,20 +426,22 @@ def test_integration_enforce_publishes_vacancy_with_filter_category(
         assert len(classifier.calls) == 1
         assert len(bot_session.calls) == 1
         assert "Категория: vacancy" in bot_session.calls[0]["data"]["text"]
-        row = connection.execute(
+        row = await connection.fetchone(
             """
             SELECT status, filter_category
             FROM published_posts
             WHERE source = ? AND source_message_id = 1971
             """,
             (source,),
-        ).fetchone()
+        )
         assert row["status"] == "sent"
         assert row["filter_category"] == "vacancy"
-        assert get_source_states(connection) == {source: 1971}
+        assert await get_source_states(connection) == {source: 1971}
+    finally:
+        await connection.close()
 
 
-def test_integration_enforce_skips_resume_without_calling_bot_api(
+async def test_integration_enforce_skips_resume_without_calling_bot_api(
     tmp_path: Path,
 ) -> None:
     source = "runello_rus_python"
@@ -467,9 +478,10 @@ def test_integration_enforce_skips_resume_without_calling_bot_api(
         filter_api_key="gsk-test",
     )
 
-    with closing(connect_db(config.database_path)) as connection:
-        init_db(connection)
-        result = process_pass(
+    connection = await connect_db(config.database_path)
+    try:
+        await init_db(connection)
+        result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -481,15 +493,17 @@ def test_integration_enforce_skips_resume_without_calling_bot_api(
         assert result.published == 0
         assert result.filtered == 1
         assert bot_session.calls == []
-        row = connection.execute(
+        row = await connection.fetchone(
             """
             SELECT status, filter_category, error
             FROM published_posts
             WHERE source = ? AND source_message_id = 1971
             """,
             (source,),
-        ).fetchone()
+        )
         assert row["status"] == "skipped"
         assert row["filter_category"] == "resume"
         assert row["error"] == "соискатель ищет работу"
-        assert get_source_states(connection) == {source: 1971}
+        assert await get_source_states(connection) == {source: 1971}
+    finally:
+        await connection.close()

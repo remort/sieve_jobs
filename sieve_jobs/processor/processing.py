@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-import sqlite3
 from dataclasses import dataclass
 
 from ..bot_api import BotApiError, TelegramBotClient
-from ..db import get_post_status, upsert_published_post, utc_now_iso
+from ..db import (
+    Database,
+    get_post_status,
+    upsert_published_post,
+    utc_now_iso,
+)
 from ..filtering import (
     ClassificationError,
     ClassificationResult,
@@ -46,7 +50,7 @@ def _classification_category(
 
 @dataclass(slots=True)
 class MessageProcessor:
-    connection: sqlite3.Connection
+    connection: Database
     source: str
     dry_run: bool
     publisher: TelegramBotClient | None
@@ -59,31 +63,31 @@ class MessageProcessor:
     result: SourceResult
     current_cursor: int
 
-    def process(self, messages: list[ChannelMessage]) -> int:
+    async def process(self, messages: list[ChannelMessage]) -> int:
         for message in messages:
-            should_stop = self._process_message(message)
+            should_stop = await self._process_message(message)
             if should_stop:
                 break
 
         return self.current_cursor
 
-    def _process_message(self, message: ChannelMessage) -> bool:
-        existing_status = get_post_status(
+    async def _process_message(self, message: ChannelMessage) -> bool:
+        existing_status = await get_post_status(
             self.connection,
             self.source,
             message.message_id,
         )
         if existing_status in ALREADY_PROCESSED_STATUSES:
-            self._handle_already_processed(message, existing_status)
+            await self._handle_already_processed(message, existing_status)
             return False
 
         if not message.is_publishable:
-            self._handle_unpublishable(message)
+            await self._handle_unpublishable(message)
             return False
 
-        return self._handle_publishable(message)
+        return await self._handle_publishable(message)
 
-    def _handle_already_processed(
+    async def _handle_already_processed(
         self,
         message: ChannelMessage,
         existing_status: str,
@@ -99,16 +103,16 @@ class MessageProcessor:
         if self.dry_run or message.message_id <= self.current_cursor:
             return
 
-        with self.connection:
-            new_cursor = advance_cursor(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            new_cursor = await advance_cursor(
+                tx,
                 self.source,
                 self.current_cursor,
                 message.message_id,
             )
         self.current_cursor = new_cursor
 
-    def _handle_unpublishable(self, message: ChannelMessage) -> None:
+    async def _handle_unpublishable(self, message: ChannelMessage) -> None:
         self.result.skipped += 1
         logger.info(
             "source=%s id=%s result=skipped reason=%s_message",
@@ -123,9 +127,9 @@ class MessageProcessor:
         error_text = f"{message.kind.value} message"
         timestamp = utc_now_iso()
 
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=fallback_content_hash(message),
@@ -133,43 +137,43 @@ class MessageProcessor:
                 error=error_text,
                 created_at=timestamp,
             )
-            new_cursor = advance_cursor(
-                self.connection,
+            new_cursor = await advance_cursor(
+                tx,
                 self.source,
                 self.current_cursor,
                 message.message_id,
             )
         self.current_cursor = new_cursor
 
-    def _handle_publishable(self, message: ChannelMessage) -> bool:
-        classification = self._classify(message)
+    async def _handle_publishable(self, message: ChannelMessage) -> bool:
+        classification = await self._classify(message)
         if classification.error is not None:
-            should_stop = self._handle_classification_failure(
+            should_stop = await self._handle_classification_failure(
                 message,
                 classification.error,
             )
             if should_stop:
                 return True
 
-        tag_outcome = self._resolve_tags(message, classification)
-        prepared = self._prepare_message(message, classification, tag_outcome)
+        tag_outcome = await self._resolve_tags(message, classification)
+        prepared = await self._prepare_message(message, classification, tag_outcome)
         if prepared is None:
             return True
 
-        return self._handle_ready_message(
+        return await self._handle_ready_message(
             message,
             classification,
             tag_outcome,
             prepared,
         )
 
-    def _handle_classification_failure(
+    async def _handle_classification_failure(
         self,
         message: ChannelMessage,
         error_text: str,
     ) -> bool:
         if self.filter_mode == "enforce":
-            self._handle_classification_error(message, error_text)
+            await self._handle_classification_error(message, error_text)
             return True
 
         logger.warning(
@@ -181,7 +185,7 @@ class MessageProcessor:
 
         return False
 
-    def _handle_ready_message(
+    async def _handle_ready_message(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -190,7 +194,7 @@ class MessageProcessor:
     ) -> bool:
         filter_reason = self._get_filter_reason(classification, tag_outcome)
         if filter_reason is not None:
-            self._handle_filtered(
+            await self._handle_filtered(
                 message,
                 classification,
                 tag_outcome,
@@ -203,9 +207,9 @@ class MessageProcessor:
             self._handle_dry_run(message, classification, tag_outcome, prepared)
             return False
 
-        return self._handle_send(message, classification, tag_outcome, prepared)
+        return await self._handle_send(message, classification, tag_outcome, prepared)
 
-    def _classify(self, message: ChannelMessage) -> ClassificationOutcome:
+    async def _classify(self, message: ChannelMessage) -> ClassificationOutcome:
         if self.filter_mode == "off":
             return ClassificationOutcome()
 
@@ -215,13 +219,13 @@ class MessageProcessor:
             )
 
         try:
-            result = self.classifier.classify(message.text_html or "")
+            result = await self.classifier.classify(message.text_html or "")
         except ClassificationError as exc:
             return ClassificationOutcome(error=str(exc))
 
         return ClassificationOutcome(result=result)
 
-    def _handle_classification_error(
+    async def _handle_classification_error(
         self,
         message: ChannelMessage,
         error_text: str,
@@ -238,9 +242,9 @@ class MessageProcessor:
         if self.dry_run:
             return
 
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=fallback_content_hash(message),
@@ -249,7 +253,7 @@ class MessageProcessor:
                 created_at=utc_now_iso(),
             )
 
-    def _resolve_tags(
+    async def _resolve_tags(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -258,10 +262,12 @@ class MessageProcessor:
             return TagOutcome()
 
         if self.classifier is None:
-            raise RuntimeError("classifier is required when tag_mode is not off")
+            raise RuntimeError(
+                "classifier is required when tag_mode is not off"
+            )
 
         try:
-            tag_result = self.classifier.classify_tags(message.text_html or "")
+            tag_result = await self.classifier.classify_tags(message.text_html or "")
         except ClassificationError as exc:
             return self._handle_tag_error(
                 message,
@@ -316,7 +322,7 @@ class MessageProcessor:
             matches_target=matches_target,
         )
 
-    def _prepare_message(
+    async def _prepare_message(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -331,10 +337,10 @@ class MessageProcessor:
                 tags=tag_outcome.tags,
             )
         except ValueError as exc:
-            self._handle_prepare_error(message, str(exc), tag_outcome)
+            await self._handle_prepare_error(message, str(exc), tag_outcome)
             return None
 
-    def _handle_prepare_error(
+    async def _handle_prepare_error(
         self,
         message: ChannelMessage,
         error_text: str,
@@ -357,9 +363,9 @@ class MessageProcessor:
         if self.dry_run:
             return
 
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=fallback_content_hash(message),
@@ -392,7 +398,7 @@ class MessageProcessor:
 
         return None
 
-    def _handle_filtered(
+    async def _handle_filtered(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -422,7 +428,7 @@ class MessageProcessor:
             )
             return
 
-        self._save_filtered_post(
+        await self._save_filtered_post(
             message,
             classification_result,
             tag_outcome,
@@ -470,7 +476,7 @@ class MessageProcessor:
             )
         )
 
-    def _save_filtered_post(
+    async def _save_filtered_post(
         self,
         message: ChannelMessage,
         classification_result: ClassificationResult,
@@ -478,9 +484,9 @@ class MessageProcessor:
         prepared: PreparedMessage,
         filter_reason: str,
     ) -> None:
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=prepared.content_hash,
@@ -490,8 +496,8 @@ class MessageProcessor:
                 tags=tag_outcome.tags,
                 created_at=utc_now_iso(),
             )
-            new_cursor = advance_cursor(
-                self.connection,
+            new_cursor = await advance_cursor(
+                tx,
                 self.source,
                 self.current_cursor,
                 message.message_id,
@@ -527,7 +533,7 @@ class MessageProcessor:
             preview,
         )
 
-    def _handle_send(
+    async def _handle_send(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -540,13 +546,13 @@ class MessageProcessor:
         filter_category = _classification_category(classification)
 
         try:
-            target_message_id = self.publisher.send_message(
+            target_message_id = await self.publisher.send_message(
                 self.target_channel,
                 prepared.text,
                 prepared.reply_markup,
             )
         except BotApiError as exc:
-            self._handle_send_error(
+            await self._handle_send_error(
                 message,
                 classification,
                 tag_outcome,
@@ -555,7 +561,7 @@ class MessageProcessor:
             )
             return True
 
-        self._record_sent_message(
+        await self._record_sent_message(
             message,
             classification,
             tag_outcome,
@@ -565,7 +571,7 @@ class MessageProcessor:
         )
         return False
 
-    def _record_sent_message(
+    async def _record_sent_message(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -576,9 +582,9 @@ class MessageProcessor:
     ) -> None:
         timestamp = utc_now_iso()
 
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=prepared.content_hash,
@@ -589,8 +595,8 @@ class MessageProcessor:
                 created_at=timestamp,
                 published_at=timestamp,
             )
-            new_cursor = advance_cursor(
-                self.connection,
+            new_cursor = await advance_cursor(
+                tx,
                 self.source,
                 self.current_cursor,
                 message.message_id,
@@ -611,7 +617,7 @@ class MessageProcessor:
             target_message_id,
         )
 
-    def _handle_send_error(
+    async def _handle_send_error(
         self,
         message: ChannelMessage,
         classification: ClassificationOutcome,
@@ -638,9 +644,9 @@ class MessageProcessor:
 
         filter_category = _classification_category(classification)
 
-        with self.connection:
-            upsert_published_post(
-                self.connection,
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
                 source=self.source,
                 source_message_id=message.message_id,
                 content_hash=prepared.content_hash,
@@ -652,8 +658,8 @@ class MessageProcessor:
             )
 
 
-def process_messages(
-    connection: sqlite3.Connection,
+async def process_messages(
+    connection: Database,
     *,
     source: str,
     messages: list[ChannelMessage],
@@ -683,4 +689,4 @@ def process_messages(
         current_cursor=cursor,
     )
 
-    return processor.process(messages)
+    return await processor.process(messages)

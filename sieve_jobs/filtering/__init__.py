@@ -11,6 +11,8 @@ from .client import GroqClassifier
 from .constants import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     DEFAULT_MAX_RETRIES,
+    DEFAULT_RATE_LIMIT_REQUESTS,
+    DEFAULT_RATE_LIMIT_WINDOW_SEC,
     DEFAULT_RETRY_DELAY_SEC,
     DEFAULT_TIMEOUT_SEC,
     FILTERED_CATEGORIES,
@@ -19,6 +21,7 @@ from .constants import (
     SYSTEM_PROMPT,
     TAG_SYSTEM_PROMPT,
 )
+from .rate_limit import RateLimiter, get_global_rate_limiter
 from .models import (
     ClassificationError,
     ClassificationResult,

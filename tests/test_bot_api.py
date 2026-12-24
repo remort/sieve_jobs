@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 import pytest
-import requests
 
-from sieve_jobs.bot_api import TelegramBotClient, BotApiError
+from sieve_jobs.bot_api import BotApiError, TelegramBotClient
 
 
 class FakeResponse:
@@ -34,7 +34,7 @@ class FakeSession:
         self.responses = list(responses)
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
-    def post(self, url: str, **kwargs: Any) -> Any:
+    async def post(self, url: str, **kwargs: Any) -> Any:
         self.calls.append((url, kwargs))
         response = self.responses.pop(0)
         if isinstance(response, Exception):
@@ -55,7 +55,7 @@ def make_client(
     session = FakeSession(responses)
     sleeps: list[float] = []
 
-    def record_sleep(seconds: float) -> None:
+    async def record_sleep(seconds: float) -> None:
         sleeps.append(seconds)
 
     client = TelegramBotClient(
@@ -71,7 +71,7 @@ def make_client(
     return client, session, sleeps
 
 
-def test_send_message_posts_expected_payload_and_returns_message_id() -> None:
+async def test_send_message_posts_expected_payload_and_returns_message_id() -> None:
     client, session, sleeps = make_client(
         [FakeResponse({"ok": True, "result": {"message_id": 777}})]
     )
@@ -81,7 +81,7 @@ def test_send_message_posts_expected_payload_and_returns_message_id() -> None:
         ]
     }
 
-    message_id = client.send_message("@target", "<b>Hello</b>", markup)
+    message_id = await client.send_message("@target", "<b>Hello</b>", markup)
 
     assert message_id == 777
     assert sleeps == []
@@ -98,17 +98,17 @@ def test_send_message_posts_expected_payload_and_returns_message_id() -> None:
     }
 
 
-def test_send_message_omits_reply_markup_when_not_provided() -> None:
+async def test_send_message_omits_reply_markup_when_not_provided() -> None:
     client, session, _ = make_client(
         [FakeResponse({"ok": True, "result": {"message_id": 1}})]
     )
 
-    assert client.send_message("@target", "plain") == 1
+    assert await client.send_message("@target", "plain") == 1
     _, kwargs = session.calls[0]
     assert "reply_markup" not in kwargs["data"]
 
 
-def test_retries_on_429_and_honors_retry_after() -> None:
+async def test_retries_on_429_and_honors_retry_after() -> None:
     client, session, sleeps = make_client(
         [
             FakeResponse(
@@ -126,12 +126,12 @@ def test_retries_on_429_and_honors_retry_after() -> None:
         retry_delay_sec=1.0,
     )
 
-    assert client.send_message("@target", "hello") == 2
+    assert await client.send_message("@target", "hello") == 2
     assert len(session.calls) == 2
     assert sleeps == [3.0]
 
 
-def test_retries_on_5xx_with_exponential_backoff() -> None:
+async def test_retries_on_5xx_with_exponential_backoff() -> None:
     client, session, sleeps = make_client(
         [
             FakeResponse(status_code=500),
@@ -142,19 +142,19 @@ def test_retries_on_5xx_with_exponential_backoff() -> None:
         retry_delay_sec=1.0,
     )
 
-    assert client.send_message("@target", "hello") == 3
+    assert await client.send_message("@target", "hello") == 3
     assert len(session.calls) == 3
     assert sleeps == [1.0, 2.0]
 
 
-def test_retries_network_errors_without_leaking_token() -> None:
+async def test_retries_network_errors_without_leaking_token() -> None:
     token = "12345:secret-token"
     client, session, sleeps = make_client(
         [
-            requests.ConnectionError(
+            httpx.ConnectError(
                 f"cannot reach https://api.telegram.org/bot{token}/sendMessage"
             ),
-            requests.ConnectionError(
+            httpx.ConnectError(
                 f"still down https://api.telegram.org/bot{token}/sendMessage"
             ),
         ],
@@ -164,7 +164,7 @@ def test_retries_network_errors_without_leaking_token() -> None:
     )
 
     with pytest.raises(BotApiError) as exc_info:
-        client.send_message("@target", "hello")
+        await client.send_message("@target", "hello")
 
     error_text = str(exc_info.value)
     assert len(session.calls) == 2
@@ -173,7 +173,7 @@ def test_retries_network_errors_without_leaking_token() -> None:
     assert "<token>" in error_text
 
 
-def test_does_not_retry_non_retryable_error() -> None:
+async def test_does_not_retry_non_retryable_error() -> None:
     client, session, sleeps = make_client(
         [
             FakeResponse(
@@ -189,25 +189,25 @@ def test_does_not_retry_non_retryable_error() -> None:
     )
 
     with pytest.raises(BotApiError, match="HTTP 400"):
-        client.send_message("@target", "hello")
+        await client.send_message("@target", "hello")
 
     assert len(session.calls) == 1
     assert sleeps == []
 
 
-def test_raises_on_malformed_success_response() -> None:
+async def test_raises_on_malformed_success_response() -> None:
     client, _, _ = make_client([FakeResponse({"ok": True, "result": {}})])
 
     with pytest.raises(BotApiError, match="malformed"):
-        client.send_message("@target", "hello")
+        await client.send_message("@target", "hello")
 
     client2, _, _ = make_client([FakeResponse(invalid_json=True)])
 
     with pytest.raises(BotApiError, match="HTTP 200"):
-        client2.send_message("@target", "hello")
+        await client2.send_message("@target", "hello")
 
 
-def test_rate_limits_consecutive_messages_to_one_per_second() -> None:
+async def test_rate_limits_consecutive_messages_to_one_per_second() -> None:
     session = FakeSession(
         [
             FakeResponse({"ok": True, "result": {"message_id": 10}}),
@@ -220,7 +220,7 @@ def test_rate_limits_consecutive_messages_to_one_per_second() -> None:
     def fake_monotonic() -> float:
         return current_time
 
-    def fake_sleep(seconds: float) -> None:
+    async def fake_sleep(seconds: float) -> None:
         nonlocal current_time
         sleeps.append(seconds)
         current_time += seconds
@@ -234,19 +234,19 @@ def test_rate_limits_consecutive_messages_to_one_per_second() -> None:
         monotonic=fake_monotonic,
     )
 
-    assert client.send_message("@target", "one") == 10
+    assert await client.send_message("@target", "one") == 10
     current_time += 0.25
-    assert client.send_message("@target", "two") == 11
+    assert await client.send_message("@target", "two") == 11
 
     assert sleeps == [pytest.approx(0.75)]
 
 
-def test_validates_arguments() -> None:
+async def test_validates_arguments() -> None:
     with pytest.raises(ValueError, match="token"):
         TelegramBotClient("   ")
 
     client, _, _ = make_client([])
     with pytest.raises(ValueError, match="chat_id"):
-        client.send_message("", "hello")
+        await client.send_message("", "hello")
     with pytest.raises(ValueError, match="text"):
-        client.send_message("@target", "")
+        await client.send_message("@target", "")

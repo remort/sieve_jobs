@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 import pytest
-import requests
 
 from sieve_jobs.filtering import (
     DEFAULT_CONFIDENCE_THRESHOLD,
@@ -12,9 +12,11 @@ from sieve_jobs.filtering import (
     ClassificationError,
     ClassificationResult,
     GroqClassifier,
+    RateLimiter,
     Tag,
     TagClassificationResult,
     clean_post_text,
+    get_global_rate_limiter,
     should_filter,
 )
 
@@ -58,7 +60,7 @@ class FakeSession:
         self.responses = list(responses)
         self.calls: list[dict[str, Any]] = []
 
-    def post(self, url: str, **kwargs: Any) -> Any:
+    async def post(self, url: str, **kwargs: Any) -> Any:
         self.calls.append({"url": url, **kwargs})
         response = self.responses.pop(0)
         if isinstance(response, Exception):
@@ -72,9 +74,14 @@ def make_classifier(
     max_retries: int = 3,
     retry_delay_sec: float = 1.0,
     tag_model: str | None = None,
+    rate_limiter: Any = None,
 ) -> tuple[GroqClassifier, FakeSession, list[float]]:
     session = FakeSession(responses)
     sleeps: list[float] = []
+
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
     classifier = GroqClassifier(
         API_KEY,
         base_url="https://api.groq.com/openai/v1/",
@@ -84,7 +91,14 @@ def make_classifier(
         max_retries=max_retries,
         retry_delay_sec=retry_delay_sec,
         session=session,  # type: ignore[arg-type]
-        sleep=sleeps.append,
+        sleep=record_sleep,
+        rate_limiter=rate_limiter
+        if rate_limiter is not None
+        else RateLimiter(
+            limit=1000,
+            window_sec=1.0,
+            sleep=record_sleep,
+        ),
     )
     return classifier, session, sleeps
 
@@ -108,7 +122,7 @@ def test_clean_post_text_strips_html_and_truncates() -> None:
         clean_post_text("text", max_chars=0)
 
 
-def test_classify_sends_openai_compatible_request_and_parses_json() -> None:
+async def test_classify_sends_openai_compatible_request_and_parses_json() -> None:
     classifier, session, sleeps = make_classifier(
         [
             json_response(
@@ -121,7 +135,7 @@ def test_classify_sends_openai_compatible_request_and_parses_json() -> None:
         ]
     )
 
-    result = classifier.classify("<b>Ищу работу Python-разработчиком</b>")
+    result = await classifier.classify("<b>Ищу работу Python-разработчиком</b>")
 
     assert result == ClassificationResult(
         category="resume",
@@ -147,7 +161,7 @@ def test_classify_sends_openai_compatible_request_and_parses_json() -> None:
     }
 
 
-def test_classify_accepts_json_in_code_fence() -> None:
+async def test_classify_accepts_json_in_code_fence() -> None:
     content = "```json\n" + json.dumps(
         {
             "category": "vacancy",
@@ -158,30 +172,30 @@ def test_classify_accepts_json_in_code_fence() -> None:
     ) + "\n```"
     classifier, _, _ = make_classifier([FakeResponse(content=content)])
 
-    result = classifier.classify("Ищем Python-разработчика")
+    result = await classifier.classify("Ищем Python-разработчика")
 
     assert result.category == "vacancy"
     assert result.confidence == 0.9
     assert not result.should_filter()
 
 
-def test_classify_raises_on_broken_model_json_without_retry() -> None:
+async def test_classify_raises_on_broken_model_json_without_retry() -> None:
     classifier, session, sleeps = make_classifier(
         [FakeResponse(content='{"category": "vacancy", "confidence": ')]
     )
 
     with pytest.raises(ClassificationError, match="invalid JSON"):
-        classifier.classify("post")
+        await classifier.classify("post")
 
     assert len(session.calls) == 1
     assert sleeps == []
 
 
-def test_classify_raises_on_broken_http_json() -> None:
+async def test_classify_raises_on_broken_http_json() -> None:
     classifier, session, _ = make_classifier([FakeResponse(json_error=True)])
 
     with pytest.raises(ClassificationError, match="not valid JSON"):
-        classifier.classify("post")
+        await classifier.classify("post")
 
     assert len(session.calls) == 1
 
@@ -196,14 +210,14 @@ def test_classify_raises_on_broken_http_json() -> None:
         {"category": 123, "confidence": 0.9, "reason": "x"},
     ],
 )
-def test_classify_validates_model_json_fields(payload: dict[str, Any]) -> None:
+async def test_classify_validates_model_json_fields(payload: dict[str, Any]) -> None:
     classifier, _, _ = make_classifier([json_response(payload)])
 
     with pytest.raises(ClassificationError):
-        classifier.classify("post")
+        await classifier.classify("post")
 
 
-def test_classify_retries_429_and_5xx_with_backoff() -> None:
+async def test_classify_retries_429_and_5xx_with_backoff() -> None:
     classifier, session, sleeps = make_classifier(
         [
             FakeResponse(status_code=429, headers={"Retry-After": "5"}),
@@ -218,20 +232,20 @@ def test_classify_retries_429_and_5xx_with_backoff() -> None:
         ]
     )
 
-    result = classifier.classify("Реклама курса")
+    result = await classifier.classify("Реклама курса")
 
     assert result.category == "ad"
     assert len(session.calls) == 3
     assert sleeps == [5.0, 2.0]
 
 
-def test_classify_retries_network_errors_and_hides_token() -> None:
+async def test_classify_retries_network_errors_and_hides_token() -> None:
     classifier, session, sleeps = make_classifier(
-        [requests.ConnectionError(f"boom {API_KEY}")] * 4
+        [httpx.ConnectError(f"boom {API_KEY}")] * 4
     )
 
     with pytest.raises(ClassificationError) as exc_info:
-        classifier.classify("post")
+        await classifier.classify("post")
 
     assert len(session.calls) == 4
     assert sleeps == [1.0, 2.0, 4.0]
@@ -239,23 +253,23 @@ def test_classify_retries_network_errors_and_hides_token() -> None:
     assert "<token>" in str(exc_info.value)
 
 
-def test_classify_does_not_retry_non_retryable_status() -> None:
+async def test_classify_does_not_retry_non_retryable_status() -> None:
     classifier, session, sleeps = make_classifier(
         [FakeResponse(status_code=401)]
     )
 
     with pytest.raises(ClassificationError, match="HTTP 401"):
-        classifier.classify("post")
+        await classifier.classify("post")
 
     assert len(session.calls) == 1
     assert sleeps == []
 
 
-def test_classify_raises_on_empty_text() -> None:
+async def test_classify_raises_on_empty_text() -> None:
     classifier, session, _ = make_classifier([])
 
     with pytest.raises(ClassificationError, match="empty"):
-        classifier.classify("<div>   </div>")
+        await classifier.classify("<div>   </div>")
 
     assert session.calls == []
 
@@ -269,7 +283,7 @@ def test_should_filter_requires_filtered_category_and_threshold() -> None:
     assert not should_filter("other", 0.99)
 
 
-def test_classify_tags_sends_tag_prompt_and_parses_tags() -> None:
+async def test_classify_tags_sends_tag_prompt_and_parses_tags() -> None:
     classifier, session, sleeps = make_classifier(
         [
             json_response(
@@ -284,7 +298,7 @@ def test_classify_tags_sends_tag_prompt_and_parses_tags() -> None:
         ]
     )
 
-    result = classifier.classify_tags("<b>Ищем Python-разработчика</b>")
+    result = await classifier.classify_tags("<b>Ищем Python-разработчика</b>")
 
     assert result == TagClassificationResult(
         tags=(
@@ -307,7 +321,7 @@ def test_classify_tags_sends_tag_prompt_and_parses_tags() -> None:
     }
 
 
-def test_classify_tags_uses_separate_tag_model_and_normalizes_aliases() -> None:
+async def test_classify_tags_uses_separate_tag_model_and_normalizes_aliases() -> None:
     classifier, session, _ = make_classifier(
         [
             json_response(
@@ -324,7 +338,7 @@ def test_classify_tags_uses_separate_tag_model_and_normalizes_aliases() -> None:
         tag_model="llama-3.1-8b-instant",
     )
 
-    result = classifier.classify_tags("Ищем Go-разработчика")
+    result = await classifier.classify_tags("Ищем Go-разработчика")
 
     assert session.calls[0]["json"]["model"] == "llama-3.1-8b-instant"
     assert [tag.name for tag in result.tags] == [
@@ -347,21 +361,127 @@ def test_classify_tags_uses_separate_tag_model_and_normalizes_aliases() -> None:
         {"tags": []},
     ],
 )
-def test_classify_tags_validates_model_json_fields(
+async def test_classify_tags_validates_model_json_fields(
     payload: dict[str, Any],
 ) -> None:
     classifier, _, _ = make_classifier([json_response(payload)])
 
     with pytest.raises(ClassificationError):
-        classifier.classify_tags("post")
+        await classifier.classify_tags("post")
 
 
-def test_classify_tags_raises_on_broken_model_json() -> None:
+async def test_classify_tags_raises_on_broken_model_json() -> None:
     classifier, session, _ = make_classifier(
         [FakeResponse(content='{"tags": [')]
     )
 
     with pytest.raises(ClassificationError, match="tag classifier returned invalid JSON"):
-        classifier.classify_tags("post")
+        await classifier.classify_tags("post")
 
     assert len(session.calls) == 1
+
+
+def test_rate_limiter_validates_arguments() -> None:
+    with pytest.raises(ValueError, match="limit"):
+        RateLimiter(limit=0, window_sec=1.0)
+    with pytest.raises(ValueError, match="window_sec"):
+        RateLimiter(limit=1, window_sec=0)
+
+
+async def test_rate_limiter_queues_calls_in_sliding_window() -> None:
+    current_time = 0.0
+    sleeps: list[float] = []
+
+    def fake_monotonic() -> float:
+        return current_time
+
+    async def fake_sleep(seconds: float) -> None:
+        nonlocal current_time
+        sleeps.append(seconds)
+        current_time += seconds
+
+    limiter = RateLimiter(
+        limit=2,
+        window_sec=10.0,
+        monotonic=fake_monotonic,
+        sleep=fake_sleep,
+    )
+
+    await limiter.acquire()
+    current_time = 4.0
+    await limiter.acquire()
+    current_time = 5.0
+    await limiter.acquire()
+
+    assert sleeps == [5.0]
+    assert current_time == 10.0
+
+    current_time = 10.0
+    await limiter.acquire()
+    assert sleeps == [5.0, 4.0]
+    assert current_time == 14.0
+
+
+def test_global_rate_limiter_is_singleton() -> None:
+    assert get_global_rate_limiter() is get_global_rate_limiter()
+
+
+class RecordingRateLimiter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def acquire(self) -> None:
+        self.calls += 1
+
+
+async def test_classifier_uses_global_rate_limiter_by_default(monkeypatch) -> None:
+    limiter = RecordingRateLimiter()
+    monkeypatch.setattr(
+        "sieve_jobs.filtering.client.get_global_rate_limiter",
+        lambda: limiter,
+    )
+    session = FakeSession(
+        [
+            json_response(
+                {
+                    "category": "vacancy",
+                    "confidence": 0.9,
+                    "reason": "вакансия",
+                }
+            )
+        ]
+    )
+    classifier = GroqClassifier(
+        API_KEY,
+        session=session,  # type: ignore[arg-type]
+        sleep=lambda seconds: None,  # type: ignore[arg-type]
+    )
+
+    await classifier.classify("Ищем Python-разработчика")
+
+    assert limiter.calls == 1
+
+
+async def test_classifier_applies_rate_limiter_before_each_retry() -> None:
+    limiter = RecordingRateLimiter()
+    classifier, session, _ = make_classifier(
+        [
+            FakeResponse(status_code=500),
+            json_response(
+                {
+                    "category": "vacancy",
+                    "confidence": 0.9,
+                    "reason": "вакансия",
+                }
+            ),
+        ],
+        max_retries=1,
+        retry_delay_sec=0,
+        rate_limiter=limiter,
+    )
+
+    result = await classifier.classify("Ищем Python-разработчика")
+
+    assert result.category == "vacancy"
+    assert len(session.calls) == 2
+    assert limiter.calls == 2

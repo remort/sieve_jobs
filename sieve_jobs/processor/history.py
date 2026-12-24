@@ -4,14 +4,14 @@ from ..models import ChannelMessage
 from ..reader import ChannelReader
 
 
-def fetch_new_messages(
+async def fetch_new_messages(
     reader: ChannelReader,
     username: str,
     cursor: int,
 ) -> list[ChannelMessage]:
     by_id: dict[int, ChannelMessage] = {}
 
-    for page in reader.iter_history(username):
+    async for page in reader.iter_history(username):
         if not page:
             break
 
@@ -29,7 +29,7 @@ def fetch_new_messages(
     return [by_id[message_id] for message_id in sorted(by_id)]
 
 
-def fetch_backfill_messages(
+async def fetch_backfill_messages(
     reader: ChannelReader,
     username: str,
     count: int,
@@ -37,7 +37,7 @@ def fetch_backfill_messages(
     all_messages: dict[int, ChannelMessage] = {}
     publishable_ids: set[int] = set()
 
-    for page in reader.iter_history(username):
+    async for page in reader.iter_history(username):
         if not page:
             break
 

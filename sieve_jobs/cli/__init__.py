@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import sqlite3
-from contextlib import closing
 
 from ..bot_api import TelegramBotClient
 from ..config import (
@@ -13,11 +13,11 @@ from ..config import (
     ConfigError,
     load_config,
 )
-from ..db import connect_db, init_db
+from ..db import Database, connect_db, init_db
 from ..fetcher import TelegramWebFetcher
 from ..filtering import GroqClassifier
 from ..logging_config import configure_logging
-from ..processor import process_pass, run_poll
+from ..processor import PassResult, process_pass, run_poll
 from ..reader import ChannelReader
 from .parser import build_parser
 from .render import render_result
@@ -52,8 +52,12 @@ def build_classifier(config: Config) -> GroqClassifier | None:
     )
 
 
-def _run_poll(
-    connection: sqlite3.Connection,
+async def _print_pass_result(result: PassResult) -> None:
+    print(render_result(result), flush=True)
+
+
+async def _run_poll(
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -62,14 +66,14 @@ def _run_poll(
     dry_run: bool,
 ) -> int:
     try:
-        run_poll(
+        await run_poll(
             connection=connection,
             config=config,
             reader=reader,
             publisher=publisher,
             classifier=classifier,
             dry_run=dry_run,
-            on_pass=lambda result: print(render_result(result), flush=True),
+            on_pass=_print_pass_result,
         )
     except KeyboardInterrupt:
         logger.info("polling stopped")
@@ -77,21 +81,22 @@ def _run_poll(
     return 0
 
 
-def _run(args: argparse.Namespace) -> int:
+async def _run(args: argparse.Namespace) -> int:
     config = load_config(args.config, require_bot_token=not args.dry_run)
 
     uses_backfill = args.command == "backfill" or config.initial_mode == "backfill"
     if uses_backfill and config.backfill_posts <= 0:
         raise ConfigError("backfill_posts must be greater than zero for backfill")
 
-    with closing(connect_db(config.database_path)) as connection:
-        init_db(connection)
+    connection = await connect_db(config.database_path)
+    try:
+        await init_db(connection)
         reader = build_reader(config)
         publisher = None if args.dry_run else build_publisher(config)
         classifier = build_classifier(config)
 
         if args.command == "poll":
-            return _run_poll(
+            return await _run_poll(
                 connection,
                 config,
                 reader,
@@ -100,7 +105,7 @@ def _run(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
             )
 
-        return _run_once(
+        return await _run_once(
             connection=connection,
             config=config,
             reader=reader,
@@ -109,11 +114,13 @@ def _run(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             force_backfill=args.command == "backfill",
         )
+    finally:
+        await connection.close()
 
 
-def _run_once(
+async def _run_once(
     *,
-    connection: sqlite3.Connection,
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -121,7 +128,7 @@ def _run_once(
     dry_run: bool,
     force_backfill: bool,
 ) -> int:
-    result = process_pass(
+    result = await process_pass(
         connection=connection,
         config=config,
         reader=reader,
@@ -141,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(args.log_level)
 
     try:
-        return _run(args)
+        return asyncio.run(_run(args))
     except KeyboardInterrupt:
         logger.info("interrupted")
         return 0

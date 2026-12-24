@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import sqlite3
-
 from ..bot_api import TelegramBotClient
 from ..config import Config
-from ..db import update_source_cursor
+from ..db import Database, update_source_cursor
 from ..filtering import GroqClassifier
 from ..models import ChannelMessage
 from ..reader import ChannelReader
@@ -14,15 +12,15 @@ from .models import SourceResult
 from .processing import process_messages
 
 
-def run_initial_new_only(
-    connection: sqlite3.Connection,
+async def run_initial_new_only(
+    connection: Database,
     reader: ChannelReader,
     source: str,
     *,
     dry_run: bool,
     result: SourceResult,
 ) -> None:
-    page = reader.fetch_page(source)
+    page = await reader.fetch_page(source)
     if not page:
         logger.info("source=%s result=no_messages", source)
         return
@@ -38,8 +36,8 @@ def run_initial_new_only(
         )
         return
 
-    with connection:
-        update_source_cursor(connection, source, max_id)
+    async with connection.transaction() as tx:
+        await update_source_cursor(tx, source, max_id)
 
     logger.info(
         "source=%s result=initialized_new_only last_seen_id=%s",
@@ -48,8 +46,8 @@ def run_initial_new_only(
     )
 
 
-def process_source(
-    connection: sqlite3.Connection,
+async def process_source(
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -66,7 +64,7 @@ def process_source(
     )
 
     if use_backfill:
-        _process_backfill(
+        await _process_backfill(
             connection,
             config,
             reader,
@@ -80,7 +78,7 @@ def process_source(
         return
 
     if cursor == 0:
-        run_initial_new_only(
+        await run_initial_new_only(
             connection,
             reader,
             source,
@@ -89,7 +87,7 @@ def process_source(
         )
         return
 
-    _process_new_messages(
+    await _process_new_messages(
         connection,
         config,
         reader,
@@ -102,8 +100,8 @@ def process_source(
     )
 
 
-def _process_new_messages(
-    connection: sqlite3.Connection,
+async def _process_new_messages(
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -114,7 +112,7 @@ def _process_new_messages(
     dry_run: bool,
     result: SourceResult,
 ) -> None:
-    messages = fetch_new_messages(reader, source, cursor)
+    messages = await fetch_new_messages(reader, source, cursor)
     if not messages:
         logger.info(
             "source=%s result=no_new_posts last_seen_id=%s",
@@ -123,7 +121,7 @@ def _process_new_messages(
         )
         return
 
-    _process_messages_for_source(
+    await _process_messages_for_source(
         connection,
         config,
         publisher,
@@ -136,8 +134,8 @@ def _process_new_messages(
     )
 
 
-def _process_backfill(
-    connection: sqlite3.Connection,
+async def _process_backfill(
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -151,12 +149,12 @@ def _process_backfill(
     if config.backfill_posts <= 0:
         raise ValueError("backfill_posts must be greater than zero for backfill")
 
-    messages = fetch_backfill_messages(reader, source, config.backfill_posts)
+    messages = await fetch_backfill_messages(reader, source, config.backfill_posts)
     if not messages:
         logger.info("source=%s result=no_messages", source)
         return
 
-    _process_messages_for_source(
+    await _process_messages_for_source(
         connection,
         config,
         publisher,
@@ -169,8 +167,8 @@ def _process_backfill(
     )
 
 
-def _process_messages_for_source(
-    connection: sqlite3.Connection,
+async def _process_messages_for_source(
+    connection: Database,
     config: Config,
     publisher: TelegramBotClient | None,
     classifier: GroqClassifier | None,
@@ -181,7 +179,7 @@ def _process_messages_for_source(
     dry_run: bool,
     result: SourceResult,
 ) -> None:
-    process_messages(
+    await process_messages(
         connection,
         source=source,
         messages=messages,

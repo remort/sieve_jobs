@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import sqlite3
-import time
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 
 from ..bot_api import BotApiError, TelegramBotClient
 from ..config import Config
-from ..db import ensure_sources
+from ..db import Database, ensure_sources
 from ..fetcher import FetchError
 from ..filtering import GroqClassifier
 from ..reader import ChannelReader
@@ -15,9 +14,9 @@ from .models import PassResult, SourceResult
 from .sources import process_source
 
 
-def process_pass(
+async def process_pass(
     *,
-    connection: sqlite3.Connection,
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -27,7 +26,7 @@ def process_pass(
 ) -> PassResult:
     _validate_processing_config(config, classifier)
 
-    states = ensure_sources(
+    states = await ensure_sources(
         connection,
         (source.username for source in config.sources),
     )
@@ -38,7 +37,7 @@ def process_pass(
         result = SourceResult(source=source)
         cursor = states.get(source, 0)
 
-        _run_source_pass(
+        await _run_source_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -81,9 +80,9 @@ def _validate_processing_config(
         raise ValueError("target_tags must not be empty when tag_mode is not off")
 
 
-def _run_source_pass(
+async def _run_source_pass(
     *,
-    connection: sqlite3.Connection,
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
@@ -95,7 +94,7 @@ def _run_source_pass(
     result: SourceResult,
 ) -> None:
     try:
-        process_source(
+        await process_source(
             connection,
             config,
             reader,
@@ -133,20 +132,20 @@ def _record_source_error(
     )
 
 
-def run_poll(
+async def run_poll(
     *,
-    connection: sqlite3.Connection,
+    connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
     classifier: GroqClassifier | None = None,
     dry_run: bool = False,
     force_backfill: bool = False,
-    sleep: Callable[[float], None] = time.sleep,
-    on_pass: Callable[[PassResult], None] | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    on_pass: Callable[[PassResult], Awaitable[None]] | None = None,
 ) -> None:
     while True:
-        result = process_pass(
+        result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
@@ -156,6 +155,6 @@ def run_poll(
             force_backfill=force_backfill,
         )
         if on_pass is not None:
-            on_pass(result)
+            await on_pass(result)
 
-        sleep(config.poll_interval_sec)
+        await sleep(config.poll_interval_sec)

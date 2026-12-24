@@ -3,9 +3,9 @@ database_path: "data/sieve_jobs.sqlite3"
 poll_interval_sec: 120
 request_delay_sec: 1.5
 initial_mode: new_only   # new_only | backfill
-backfill_posts: 50       # used when initial_mode is backfill or command is backfill
-filter_mode: "off"       # off | shadow | enforce
-tag_mode: "off"          # off | shadow | enforce; requires filter_mode != off
+backfill_posts: 20       # used when initial_mode is backfill or command is backfill
+filter_mode: "enforce"       # off | shadow | enforce
+tag_mode: "enforce"          # off | shadow | enforce; requires filter_mode != off
 target_tags: ["python", "devops"]  # OR: at least one tag must match
 tag_threshold: 0.8       # minimum tag confidence
 
@@ -15,20 +15,5 @@ tag_threshold: 0.8       # minimum tag confidence
 # FILTER_MODEL (default: openai/gpt-oss-20b)
 # and FILTER_TAG_MODEL (optional, defaults to FILTER_MODEL).
 
-sources:
-  - username: pythonrabota
-  - username: devs_it
-  - username: forpython
-  - username: pypijob
-  - username: opento_dev
-  - username: Remoteit
-  - username: jobs404
-  - username: python_vakansii_jobs
-  - username: pydevjob
-  - username: back_rabota
-  - username: runello_rus_python
-  - username: django_jobs_board
-  - username: python_djangojobs
-  - username: jobGeeks
-  - username: remote_python_jobs
-  - username: dexjobs
+# Sources are read from the SOURCES environment variable, comma-separated, e.g.:
+# SOURCES="pythonrabota,devs_it"

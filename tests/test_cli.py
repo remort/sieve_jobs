@@ -3,9 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 import sieve_jobs.cli as cli_module
 from sieve_jobs.cli import main
-from sieve_jobs.config import BOT_TOKEN_ENV, FILTER_API_KEY_ENV
+from sieve_jobs.config import BOT_TOKEN_ENV, FILTER_API_KEY_ENV, SOURCES_ENV
 from sieve_jobs.fetcher import FetchError
 from sieve_jobs.filtering import ClassificationResult
 from sieve_jobs.models import ChannelMessage, MessageKind
@@ -20,7 +22,7 @@ class StubReader:
         self.channels = channels or {}
         self.failures = failures or {}
 
-    def fetch_page(
+    async def fetch_page(
         self,
         username: str,
         *,
@@ -31,14 +33,14 @@ class StubReader:
 
         return list(self.channels.get(username, []))
 
-    def iter_history(
+    async def iter_history(
         self,
         username: str,
         *,
         before: int | None = None,
         max_pages: int | None = None,
     ):
-        messages = self.fetch_page(username, before=before)
+        messages = await self.fetch_page(username, before=before)
         if messages:
             yield messages
 
@@ -47,7 +49,7 @@ class StubSender:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
-    def send_message(
+    async def send_message(
         self,
         chat_id: str,
         text: str,
@@ -63,6 +65,11 @@ class StubSender:
         return 1000 + len(self.calls)
 
 
+@pytest.fixture(autouse=True)
+def default_sources_env(monkeypatch):
+    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,devs_it")
+
+
 def write_config(tmp_path: Path) -> Path:
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -73,9 +80,6 @@ poll_interval_sec: 60
 request_delay_sec: 1.5
 initial_mode: new_only
 backfill_posts: 5
-sources:
-  - username: pythonrabota
-  - username: devs_it
 """,
         encoding="utf-8",
     )
@@ -158,7 +162,7 @@ def test_options_after_subcommand_are_accepted(
     )
     captured: dict[str, Any] = {}
 
-    def fake_run_poll(**kwargs: Any) -> None:
+    async def fake_run_poll(**kwargs: Any) -> None:
         captured.update(kwargs)
 
     monkeypatch.setattr(cli_module, "run_poll", fake_run_poll)
@@ -315,7 +319,7 @@ def test_dry_run_shows_posts_that_would_be_filtered(
     )
 
     class StubClassifier:
-        def classify(self, text_html: str) -> ClassificationResult:
+        async def classify(self, text_html: str) -> ClassificationResult:
             return ClassificationResult(
                 category="resume",
                 confidence=0.94,
@@ -367,7 +371,7 @@ def test_ctrl_c_is_handled_without_traceback(
         lambda config: StubReader({}),
     )
 
-    def interrupt_pass(**kwargs: Any) -> None:
+    async def interrupt_pass(**kwargs: Any) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli_module, "process_pass", interrupt_pass)
