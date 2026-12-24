@@ -696,7 +696,8 @@ async def test_run_poll_runs_pass_and_sleeps_for_interval(
 
     async def fake_sleep(seconds: float) -> None:
         sleeps.append(seconds)
-        raise KeyboardInterrupt
+        if len(sleeps) >= 2:
+            raise KeyboardInterrupt
 
     async def record_pass(result: PassResult) -> None:
         passes.append(result)
@@ -711,10 +712,11 @@ async def test_run_poll_runs_pass_and_sleeps_for_interval(
             sleep=fake_sleep,
         )
 
-    assert len(passes) == 1
-    assert passes[0].ok
+    assert len(passes) == 2
+    assert all(result.ok for result in passes)
     assert passes[0].source_results[0].initialized_id == 11
-    assert sleeps == [30.0]
+    assert passes[1].source_results[0].published == 0
+    assert sleeps == [30.0, 30.0]
     assert sender.calls == []
 
 

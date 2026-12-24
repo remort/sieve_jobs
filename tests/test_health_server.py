@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 
@@ -37,7 +38,8 @@ def test_load_port_reads_env_and_validates_range(monkeypatch) -> None:
             load_port()
 
 
-async def test_health_server_returns_http_200_ok() -> None:
+async def test_health_server_returns_http_200_ok(caplog) -> None:
+    caplog.set_level(logging.INFO)
     server = await start_health_server(port=0)
     try:
         socket = server.sockets[0]
@@ -59,5 +61,7 @@ async def test_health_server_returns_http_200_ok() -> None:
 
         assert response.startswith(b"HTTP/1.1 200 OK\r\n")
         assert response.endswith(b"\r\n\r\nOK")
+        assert "health check request from" in caplog.text
+        assert "GET /health HTTP/1.1" in caplog.text
     finally:
         await stop_health_server(server)

@@ -42,17 +42,33 @@ def load_port() -> int:
     return port
 
 
+def _format_request_line(request_data: bytes) -> str:
+    if not request_data:
+        return "-"
+
+    line = request_data.split(b"\r\n", 1)[0]
+    text = line.decode("utf-8", errors="replace").strip()
+    return text or "-"
+
+
 async def _handle_client(
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
 ) -> None:
+    request_data = b""
     try:
-        await asyncio.wait_for(
+        request_data = await asyncio.wait_for(
             reader.read(4096),
             timeout=REQUEST_READ_TIMEOUT_SEC,
         )
     except (asyncio.TimeoutError, ConnectionError, OSError):
         pass
+
+    logger.info(
+        "health check request from %s: %s",
+        writer.get_extra_info("peername"),
+        _format_request_line(request_data),
+    )
 
     try:
         writer.write(HTTP_200_RESPONSE)
