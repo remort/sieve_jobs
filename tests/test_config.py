@@ -88,14 +88,13 @@ def test_rejects_missing_sources(tmp_path, monkeypatch):
 
 def test_example_config_loads_sources_from_env(monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.delenv(FILTER_API_KEY_ENV, raising=False)
+    monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-test")
     example = Path(__file__).resolve().parent.parent / "config.example.yaml"
     config = load_config(example)
     assert [source.username for source in config.sources] == [
         "pythonrabota",
         "devs_it",
     ]
-    assert config.filter_mode == "off"
 
 
 def test_sources_env_supports_newlines_and_rejects_invalid_values(

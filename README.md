@@ -121,6 +121,12 @@ python -m sieve_jobs --config config.yaml --dry-run once
 
 Можно использовать и установленную команду `sieve-jobs` с теми же аргументами.
 
+При старте бот определяет внешний IP через `api.ipify.org` / `ifconfig.me` / `icanhazip.com` и печатает в stdout строку вида `public_ip=203.0.113.10`. Если определить IP не удалось, печатается `public_ip=unknown` и запуск продолжается. Проверить отдельно:
+
+```bash
+python -m sieve_jobs.startup_ip
+```
+
 Коды возврата:
 
 - `0` — проход завершён без ошибок (включая остановку `poll` через `Ctrl+C`);

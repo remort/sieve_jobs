@@ -69,6 +69,11 @@ class StubSender:
 def default_sources_env(monkeypatch):
     monkeypatch.setenv(SOURCES_ENV, "pythonrabota,devs_it")
 
+    async def skip_startup_ip() -> None:
+        return None
+
+    monkeypatch.setattr(cli_module, "report_public_ip", skip_startup_ip)
+
 
 def write_config(tmp_path: Path) -> Path:
     path = tmp_path / "config.yaml"
@@ -174,6 +179,33 @@ def test_options_after_subcommand_are_accepted(
     assert captured["dry_run"] is True
     assert captured["publisher"] is None
     assert captured["config"].poll_interval_sec == 60.0
+
+
+def test_startup_reports_public_ip_to_stdout(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader({}),
+    )
+    called: list[bool] = []
+
+    async def fake_report_public_ip() -> None:
+        called.append(True)
+        print("public_ip=203.0.113.10", flush=True)
+
+    monkeypatch.setattr(cli_module, "report_public_ip", fake_report_public_ip)
+    config_path = write_config(tmp_path)
+
+    code = main(["once", "--config", str(config_path), "--dry-run"])
+
+    assert code == 0
+    assert called == [True]
+    assert "public_ip=203.0.113.10" in capsys.readouterr().out
 
 
 def test_non_dry_run_requires_bot_token(

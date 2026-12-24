@@ -19,6 +19,7 @@ from ..filtering import GroqClassifier
 from ..logging_config import configure_logging
 from ..processor import PassResult, process_pass, run_poll
 from ..reader import ChannelReader
+from ..startup_ip import report_public_ip
 from .parser import build_parser
 from .render import render_result
 
@@ -87,6 +88,8 @@ async def _run(args: argparse.Namespace) -> int:
     uses_backfill = args.command == "backfill" or config.initial_mode == "backfill"
     if uses_backfill and config.backfill_posts <= 0:
         raise ConfigError("backfill_posts must be greater than zero for backfill")
+
+    await report_public_ip()
 
     connection = await connect_db(config.database_path)
     try:
