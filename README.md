@@ -28,7 +28,7 @@ pip install -e ".[dev]"
 
 1. Создайте бота у `@BotFather` и получите токен.
 2. Добавьте бота администратором в целевой канал с правом публикации сообщений.
-3. Скопируйте пример конфигурации и укажите целевой канал и источники:
+3. Скопируйте пример конфигурации и укажите целевой канал и настройки фильтрации:
 
 ```bash
 cp config.example.yaml config.yaml
@@ -40,17 +40,42 @@ cp config.example.yaml config.yaml
 export TELEGRAM_BOT_TOKEN="123456:replace-me"
 ```
 
-5. Задайте список публичных каналов через переменную окружения `SOURCES` (через запятую, без `@`):
+Токен обязателен для обычного запуска (`once`, `poll`, `backfill`); для `--dry-run` он не требуется.
+
+5. Задайте список публичных каналов через переменную окружения `SOURCES` (через запятую или по одному в строке; `@` в начале имени допускается):
 
 ```bash
 export SOURCES="pythonrabota,devs_it,forpython"
 ```
 
-6. Если нужна фильтрация (`filter_mode: shadow` или `enforce`), создайте ключ в Groq Console и передайте его через окружение:
+Поле `sources` в `config.yaml` больше не используется: список источников читается только из `SOURCES`.
+
+6. Если нужна фильтрация (`filter_mode: shadow` или `enforce`, в том числе для `tag_mode`), создайте ключ в Groq Console и передайте его через окружение:
 
 ```bash
 export FILTER_API_KEY="gsk_replace-me"
 ```
+
+7. При необходимости задайте необязательные переменные окружения:
+
+```bash
+export FILTER_BASE_URL="https://api.groq.com/openai/v1"  # по умолчанию
+export FILTER_MODEL="openai/gpt-oss-20b"                 # по умолчанию
+export FILTER_TAG_MODEL="llama-3.1-8b-instant"           # по умолчанию равен FILTER_MODEL
+export PORT="10000"                                      # порт health-check сервера, по умолчанию 10000
+```
+
+## Переменные окружения
+
+| Переменная | Обязательна | По умолчанию | Назначение |
+|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | да, кроме `--dry-run` | — | Токен бота Telegram; не логируется и не хранится в `config.yaml`. |
+| `SOURCES` | да | — | Публичные каналы через запятую или по одному в строке; `@` в начале допускается. Дубликаты и недопустимые символы дают ошибку конфигурации. |
+| `FILTER_API_KEY` | да при `filter_mode: shadow` / `enforce` | — | Ключ OpenAI-совместимого API (Groq по умолчанию); не логируется и не хранится в `config.yaml`. |
+| `FILTER_BASE_URL` | нет | `https://api.groq.com/openai/v1` | Базовый URL классификатора. |
+| `FILTER_MODEL` | нет | `openai/gpt-oss-20b` | Модель для классификации категории поста. |
+| `FILTER_TAG_MODEL` | нет | равен `FILTER_MODEL` | Модель для определения тегов вакансий. |
+| `PORT` | нет | `10000` | Порт health-check сервера на `0.0.0.0`; целое число от 1 до 65535, иначе ошибка конфигурации. |
 
 ## Конфигурация
 
@@ -59,10 +84,15 @@ target_channel: "@my_aggregator"
 database_path: "data/sieve_jobs.sqlite3"
 poll_interval_sec: 120
 request_delay_sec: 1.5
-initial_mode: new_only   # new_only | backfill
-backfill_posts: 50       # used when initial_mode is backfill or command is backfill
-filter_mode: "off"       # off | shadow | enforce
+initial_mode: new_only        # new_only | backfill
+backfill_posts: 50            # used when initial_mode is backfill or command is backfill
+filter_mode: "off"            # off | shadow | enforce
+tag_mode: "off"               # off | shadow | enforce; requires filter_mode != off
+target_tags: []               # required when tag_mode != off, e.g. ["python", "devops"]
+tag_threshold: 0.8            # minimum tag confidence
 ```
+
+В `config.example.yaml` включены `filter_mode: enforce` и `tag_mode: enforce`, поэтому при копировании примера нужно задать `FILTER_API_KEY` и `target_tags`.
 
 - `target_channel` — username или id целевого канала.
 - `database_path` — путь к файлу SQLite. Относительный путь считается от каталога конфига.
@@ -96,7 +126,7 @@ export SOURCES="pythonrabota,devs_it,forpython"
 export FILTER_API_KEY="replace-me"                                   # обязателен при filter_mode != off
 export FILTER_BASE_URL="https://api.groq.com/openai/v1"              # необязательно
 export FILTER_MODEL="openai/gpt-oss-20b"                             # необязательно
-export FILTER_TAG_MODEL="llama-3.1-8b-instant"                       # необязательно, для второго запроса
+export FILTER_TAG_MODEL="llama-3.1-8b-instant"                       # необязательно, по умолчанию равен FILTER_MODEL
 ```
 
 Ключ `FILTER_API_KEY` не логируется и не хранится в `config.yaml`. Для локального Ollama укажите `FILTER_BASE_URL` и `FILTER_MODEL`, а в `FILTER_API_KEY` — любую непустую строку-заглушку.
@@ -127,7 +157,7 @@ python -m sieve_jobs --config config.yaml --dry-run once
 python -m sieve_jobs.startup_ip
 ```
 
-При старте бот также поднимает минимальный HTTP health-check сервер на `0.0.0.0` и порту из переменной окружения `PORT` (по умолчанию `10000`). На любой запрос сервер отвечает `HTTP/1.1 200 OK` и закрывает соединение. Проверка:
+При старте бот также поднимает минимальный HTTP health-check сервер на `0.0.0.0` и порту из переменной окружения `PORT` (по умолчанию `10000`). На любой запрос сервер отвечает `HTTP/1.1 200 OK` и закрывает соединение; каждый запрос логируется в `stderr` с адресом клиента и первой строкой запроса (`health check request from ...: ...`, для пустого запроса вместо строки пишется `-`). Проверка:
 
 ```bash
 curl http://127.0.0.1:10000/health
