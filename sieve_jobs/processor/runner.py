@@ -7,7 +7,7 @@ from ..bot_api import BotApiError, TelegramBotClient
 from ..config import Config
 from ..db import Database, ensure_sources
 from ..fetcher import FetchError
-from ..filtering import GroqClassifier
+from ..filtering import Classifier
 from ..reader import ChannelReader
 from .log_fields import logger
 from .models import PassResult, SourceResult
@@ -20,7 +20,7 @@ async def process_pass(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None = None,
+    classifier: Classifier | None = None,
     dry_run: bool = False,
     force_backfill: bool = False,
 ) -> PassResult:
@@ -59,7 +59,7 @@ async def process_pass(
 
 def _validate_processing_config(
     config: Config,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
 ) -> None:
     if config.filter_mode not in ("off", "shadow", "enforce"):
         raise ValueError(f"invalid filter_mode: {config.filter_mode!r}")
@@ -86,7 +86,7 @@ async def _run_source_pass(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     source: str,
     cursor: int,
     dry_run: bool,
@@ -138,7 +138,7 @@ async def run_poll(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None = None,
+    classifier: Classifier | None = None,
     dry_run: bool = False,
     force_backfill: bool = False,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,

@@ -8,14 +8,21 @@ import sqlite3
 from ..bot_api import TelegramBotClient
 from ..config import (
     BOT_TOKEN_ENV,
-    FILTER_API_KEY_ENV,
+    GROQ_API_KEY_1_ENV,
+    ClassifierBackendConfig,
     Config,
     ConfigError,
     load_config,
 )
 from ..db import Database, connect_db, init_db
 from ..fetcher import TelegramWebFetcher
-from ..filtering import GroqClassifier
+from ..filtering import (
+    Classifier,
+    GroqClassifier,
+    NoopRateLimiter,
+    OpenAICompatibleClassifier,
+    RouterClassifier,
+)
 from ..health_server import start_health_server, stop_health_server
 from ..logging_config import configure_logging
 from ..processor import PassResult, process_pass, run_poll
@@ -39,15 +46,54 @@ def build_publisher(config: Config) -> TelegramBotClient:
     return TelegramBotClient(config.bot_token)
 
 
-def build_classifier(config: Config) -> GroqClassifier | None:
+def _build_router_classifier(config: Config) -> RouterClassifier:
+    cache: dict[tuple[str, str, str], OpenAICompatibleClassifier] = {}
+
+    def resolve(
+        backends: tuple[ClassifierBackendConfig, ...],
+    ) -> tuple[OpenAICompatibleClassifier, ...]:
+        resolved: list[OpenAICompatibleClassifier] = []
+        for backend_config in backends:
+            key = (
+                backend_config.provider,
+                backend_config.base_url,
+                backend_config.model,
+            )
+            backend = cache.get(key)
+            if backend is None:
+                backend = OpenAICompatibleClassifier(
+                    backend_config.api_key,
+                    base_url=backend_config.base_url,
+                    model=backend_config.model,
+                    provider=backend_config.provider,
+                    timeout=30.0,
+                    max_retries=1,
+                    retry_delay_sec=0.5,
+                    retry_on_rate_limit=False,
+                    rate_limiter=NoopRateLimiter(),
+                )
+                cache[key] = backend
+            resolved.append(backend)
+        return tuple(resolved)
+
+    return RouterClassifier(
+        resolve(config.classifier_classify),
+        resolve(config.classifier_tags),
+    )
+
+
+def build_classifier(config: Config) -> Classifier | None:
     if config.filter_mode == "off":
         return None
 
-    if config.filter_api_key is None:
-        raise ConfigError(f"environment variable {FILTER_API_KEY_ENV} is not set")
+    if config.classifier_classify:
+        return _build_router_classifier(config)
+
+    if config.groq_api_key_1 is None:
+        raise ConfigError(f"environment variable {GROQ_API_KEY_1_ENV} is not set")
 
     return GroqClassifier(
-        config.filter_api_key,
+        config.groq_api_key_1,
         base_url=config.filter_base_url,
         model=config.filter_model,
         tag_model=config.filter_tag_model,

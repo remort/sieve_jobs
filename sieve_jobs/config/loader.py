@@ -6,13 +6,13 @@ from typing import Any
 
 import yaml
 
-from .models import Config, ConfigError, SourceConfig
+from .models import Config, ConfigError, ClassifierBackendConfig, SourceConfig
 from .values import (
     BOT_TOKEN_ENV,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
     DEFAULT_TAG_THRESHOLD,
-    FILTER_API_KEY_ENV,
+    GROQ_API_KEY_1_ENV,
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
@@ -185,6 +185,127 @@ def _read_config_mapping(config_path: Path) -> dict[str, Any]:
     return data
 
 
+def _parse_classifier_providers(
+    raw_providers: Any,
+) -> dict[str, tuple[str, str | None, str]]:
+    if not isinstance(raw_providers, dict) or not raw_providers:
+        raise ConfigError("classifier.providers must be a non-empty mapping")
+
+    providers: dict[str, tuple[str, str | None, str]] = {}
+    for raw_name, raw_provider in raw_providers.items():
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise ConfigError("classifier.providers names must be non-empty strings")
+        if not isinstance(raw_provider, dict):
+            raise ConfigError(
+                f"classifier.providers.{raw_name} must be a mapping"
+            )
+
+        base_url = raw_provider.get("base_url")
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ConfigError(
+                f"classifier.providers.{raw_name}.base_url must be a non-empty string"
+            )
+
+        api_key_env = raw_provider.get("api_key_env")
+        if not isinstance(api_key_env, str) or not api_key_env.strip():
+            raise ConfigError(
+                f"classifier.providers.{raw_name}.api_key_env "
+                "must be a non-empty string"
+            )
+
+        name = raw_name.strip()
+        env_name = api_key_env.strip()
+        providers[name] = (
+            base_url.strip().rstrip("/"),
+            _env_value(env_name),
+            env_name,
+        )
+    return providers
+
+
+def _parse_classifier_routes(
+    raw_routes: Any,
+    providers: dict[str, tuple[str, str | None, str]],
+    *,
+    label: str,
+) -> tuple[ClassifierBackendConfig, ...]:
+    if not isinstance(raw_routes, list) or not raw_routes:
+        raise ConfigError(f"classifier.{label} must be a non-empty list")
+
+    backends: list[ClassifierBackendConfig] = []
+    seen: set[tuple[str, str]] = set()
+    missing_envs: set[str] = set()
+
+    for index, item in enumerate(raw_routes, start=1):
+        if not isinstance(item, dict):
+            raise ConfigError(f"classifier.{label}[{index}] must be a mapping")
+
+        provider = item.get("provider")
+        if not isinstance(provider, str) or not provider.strip():
+            raise ConfigError(
+                f"classifier.{label}[{index}].provider must be a non-empty string"
+            )
+        provider = provider.strip()
+        if provider not in providers:
+            raise ConfigError(
+                f"classifier.{label}[{index}] references unknown provider: {provider}"
+            )
+
+        model = item.get("model")
+        if not isinstance(model, str) or not model.strip():
+            raise ConfigError(
+                f"classifier.{label}[{index}].model must be a non-empty string"
+            )
+        model = model.strip()
+
+        base_url, api_key, env_name = providers[provider]
+        if api_key is None:
+            missing_envs.add(env_name)
+            continue
+
+        key = (provider, model)
+        if key in seen:
+            continue
+        seen.add(key)
+        backends.append(
+            ClassifierBackendConfig(
+                provider=provider,
+                base_url=base_url,
+                model=model,
+                api_key=api_key,
+            )
+        )
+
+    if not backends:
+        env_list = ", ".join(sorted(missing_envs)) or "no providers"
+        raise ConfigError(
+            f"classifier.{label} has no configured providers; "
+            f"set environment variables: {env_list}"
+        )
+    return tuple(backends)
+
+
+def _parse_classifier_config(
+    data: dict[str, Any],
+) -> tuple[tuple[ClassifierBackendConfig, ...], tuple[ClassifierBackendConfig, ...]]:
+    raw_classifier = data.get("classifier")
+    if raw_classifier is None:
+        return (), ()
+    if not isinstance(raw_classifier, dict):
+        raise ConfigError("classifier must be a mapping")
+
+    providers = _parse_classifier_providers(raw_classifier.get("providers"))
+    classify = _parse_classifier_routes(
+        raw_classifier.get("classify"), providers, label="classify"
+    )
+    raw_tags = raw_classifier.get("tags")
+    if raw_tags is None:
+        tags = classify
+    else:
+        tags = _parse_classifier_routes(raw_tags, providers, label="tags")
+    return classify, tags
+
+
 def _build_config(
     data: dict[str, Any],
     config_path: Path,
@@ -222,10 +343,15 @@ def _build_config(
         filter_mode=filter_mode, tag_mode=tag_mode, target_tags=target_tags
     )
 
+    classifier_classify, classifier_tags = _parse_classifier_config(data)
+
     bot_token = _required_env(BOT_TOKEN_ENV, required=require_bot_token)
-    filter_api_key = _required_env(
-        FILTER_API_KEY_ENV, required=filter_mode != "off"
-    )
+    if classifier_classify:
+        groq_api_key_1 = _env_value(GROQ_API_KEY_1_ENV)
+    else:
+        groq_api_key_1 = _required_env(
+            GROQ_API_KEY_1_ENV, required=filter_mode != "off"
+        )
     filter_base_url = _env_value(FILTER_BASE_URL_ENV) or DEFAULT_FILTER_BASE_URL
     filter_model = _env_value(FILTER_MODEL_ENV) or DEFAULT_FILTER_MODEL
     filter_tag_model = _env_value(FILTER_TAG_MODEL_ENV)
@@ -240,13 +366,15 @@ def _build_config(
         backfill_posts=backfill_posts,
         bot_token=bot_token,
         filter_mode=filter_mode,
-        filter_api_key=filter_api_key,
+        groq_api_key_1=groq_api_key_1,
         filter_base_url=filter_base_url,
         filter_model=filter_model,
         filter_tag_model=filter_tag_model,
         tag_mode=tag_mode,
         target_tags=target_tags,
         tag_threshold=tag_threshold,
+        classifier_classify=classifier_classify,
+        classifier_tags=classifier_tags,
     )
 
 

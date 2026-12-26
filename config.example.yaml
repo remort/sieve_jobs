@@ -9,9 +9,38 @@ tag_mode: "enforce"          # off | shadow | enforce; requires filter_mode != o
 target_tags: ["python", "devops"]  # OR: at least one tag must match
 tag_threshold: 0.8       # minimum tag confidence
 
+# Multi-provider classifier routing. Optional: without this block the bot uses
+# a single OpenAI-compatible endpoint from the FILTER_* variables below.
+# Providers whose api key env variable is empty are skipped.
+classifier:
+  providers:
+    gemini:
+      base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+      api_key_env: "GEMINI_API_KEY"
+    openrouter:
+      base_url: "https://openrouter.ai/api/v1"
+      api_key_env: "OPENROUTER_API_KEY"
+    groq:
+      base_url: "https://api.groq.com/openai/v1"
+      api_key_env: "GROQ_API_KEY_1"
+    groq_2:
+      base_url: "https://api.groq.com/openai/v1"
+      api_key_env: "GROQ_API_KEY_2"
+  classify:
+    - { provider: gemini, model: "gemini-3.5-flash-lite" }
+    - { provider: openrouter, model: "z-ai/glm-5.3:free" }
+    - { provider: groq, model: "openai/gpt-oss-20b" }
+    - { provider: groq_2, model: "openai/gpt-oss-20b" }
+  tags:
+    - { provider: gemini, model: "gemini-3.5-flash-lite" }
+    - { provider: openrouter, model: "google/gemma-4-26b-a4b-it:free" }
+    - { provider: groq, model: "openai/gpt-oss-20b" }
+    - { provider: groq_2, model: "openai/gpt-oss-20b" }
+
 # Environment variables are read from .env (see .env-example):
-# SOURCES, TELEGRAM_BOT_TOKEN, FILTER_API_KEY.
-# Groq filter settings: FILTER_API_KEY (required when filter_mode is not off),
+# SOURCES, TELEGRAM_BOT_TOKEN, GEMINI_API_KEY, OPENROUTER_API_KEY,
+# GROQ_API_KEY_1 (Groq or a single fallback endpoint).
+# Legacy single-endpoint settings:
 # FILTER_BASE_URL (default: https://api.groq.com/openai/v1),
 # FILTER_MODEL (default: openai/gpt-oss-20b)
 # and FILTER_TAG_MODEL (optional, defaults to FILTER_MODEL).

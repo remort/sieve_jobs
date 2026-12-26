@@ -146,7 +146,7 @@ def make_config(
     backfill_posts: int = 2,
     poll_interval_sec: float = 30.0,
     filter_mode: str = "off",
-    filter_api_key: str | None = None,
+    groq_api_key_1: str | None = None,
     tag_mode: str = "off",
     target_tags: tuple[str, ...] = (),
     tag_threshold: float = 0.8,
@@ -161,7 +161,7 @@ def make_config(
         backfill_posts=backfill_posts,
         bot_token="secret-token",
         filter_mode=filter_mode,
-        filter_api_key=filter_api_key,
+        groq_api_key_1=groq_api_key_1,
         tag_mode=tag_mode,
         target_tags=target_tags,
         tag_threshold=tag_threshold,
@@ -775,7 +775,7 @@ async def test_filter_mode_shadow_saves_category_and_publishes_resume(
         config=make_config(
             tmp_path,
             filter_mode="shadow",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
         ),
         reader=reader,
         publisher=sender,
@@ -817,7 +817,7 @@ async def test_filter_mode_shadow_classifier_error_does_not_block_publish(
         config=make_config(
             tmp_path,
             filter_mode="shadow",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
         ),
         reader=reader,
         publisher=sender,
@@ -871,7 +871,7 @@ async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes
             config=make_config(
                 tmp_path,
                 filter_mode="enforce",
-                filter_api_key="gsk-test",
+                groq_api_key_1="gsk-test",
             ),
             reader=reader,
             publisher=sender,
@@ -943,7 +943,7 @@ async def test_filter_mode_enforce_classifier_error_fails_without_advancing_curs
     config = make_config(
         tmp_path,
         filter_mode="enforce",
-        filter_api_key="gsk-test",
+        groq_api_key_1="gsk-test",
     )
 
     first_result = await process_pass(
@@ -1015,7 +1015,7 @@ async def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
         config=make_config(
             tmp_path,
             filter_mode="enforce",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
         ),
         reader=reader,
         publisher=None,
@@ -1076,7 +1076,7 @@ async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
         config=make_config(
             tmp_path,
             filter_mode="shadow",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
             tag_mode="shadow",
             target_tags=("python", "devops"),
         ),
@@ -1152,7 +1152,7 @@ async def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies
         config=make_config(
             tmp_path,
             filter_mode="enforce",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
             tag_mode="enforce",
             target_tags=("python", "devops"),
         ),
@@ -1215,7 +1215,7 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
             config=make_config(
                 tmp_path,
                 filter_mode="enforce",
-                filter_api_key="gsk-test",
+                groq_api_key_1="gsk-test",
                 tag_mode="enforce",
                 target_tags=("python",),
             ),
@@ -1274,7 +1274,7 @@ async def test_low_confidence_tags_publish_vacancy_with_unclear_tags(
         config=make_config(
             tmp_path,
             filter_mode="enforce",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
             tag_mode="enforce",
             target_tags=("python",),
             tag_threshold=0.8,
@@ -1321,7 +1321,7 @@ async def test_dry_run_enforce_tag_filter_shows_tags_without_writing_db(
         config=make_config(
             tmp_path,
             filter_mode="enforce",
-            filter_api_key="gsk-test",
+            groq_api_key_1="gsk-test",
             tag_mode="enforce",
             target_tags=("python",),
         ),

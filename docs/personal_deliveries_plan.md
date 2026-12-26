@@ -135,7 +135,7 @@ personal_enabled: true
 ```
 
 - `config/models.py`: добавить `personal_enabled: bool = False` в `Config`.
-- `config/loader.py`: разобрать флаг и требовать `FILTER_API_KEY`, если `filter_mode != "off"` или `personal_enabled`.
+- `config/loader.py`: разобрать флаг и требовать `GROQ_API_KEY_1`, если `filter_mode != "off"` или `personal_enabled`.
 - `cli/__init__.py::build_classifier`: сейчас возвращает `None` при `filter_mode == "off"`; создавать классификатор также при `personal_enabled` (и при `tag_mode != "off"` для полноты).
 - `processor/runner.py::_validate_processing_config`: разрешать `classifier is None` только когда `filter_mode == "off"`, `tag_mode == "off"` и `personal_enabled` выключен.
 - Правила `config/loader.py::_validate_tag_config` для канала (`tag_mode != "off"` требует `filter_mode != "off"` и непустых `target_tags`) не ослабляем; `personal_enabled` на них не влияет.
@@ -326,7 +326,7 @@ Outbox даёт гарантию **at-least-once**: при падении меж
 - `filtering/constants.py`: `SYSTEM_PROMPT` переименовать в `CLASSIFY_SYSTEM_PROMPT` и собирать из `CATEGORY_DESCRIPTIONS`; `TAG_SYSTEM_PROMPT` собирать из `CANONICAL_TAGS`. Обновить `filtering/client.py`, `filtering/__init__.py`, тесты.
 - `filtering/parsing.py` и `config/loader.py` используют общий `normalize_tag`; `config/values.py`/`config/__init__.py` сохраняют реэкспорты.
 - `processor/processing.py`: теги у каждой вакансии при `personal_enabled` или `tag_mode != off`, независимо от `target_tags`; `TagOutcome.confident_tags`; `_classify` работает при `personal_enabled` даже с `filter_mode: off` только для определения категории.
-- `config/models.py`/`config/loader.py`/`cli/__init__.py::build_classifier`/`processor/runner.py`: флаг `personal_enabled`, требования к `FILTER_API_KEY` и классификатору.
+- `config/models.py`/`config/loader.py`/`cli/__init__.py::build_classifier`/`processor/runner.py`: флаг `personal_enabled`, требования к `GROQ_API_KEY_1` и классификатору.
 - Сохранить существующую фильтрацию канала (`_get_filter_reason`, `target_tags`, `tag_mode: enforce`).
 
 ### Шаг 2. Пакет `personal` и хранилище

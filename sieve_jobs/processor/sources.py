@@ -3,7 +3,7 @@ from __future__ import annotations
 from ..bot_api import TelegramBotClient
 from ..config import Config
 from ..db import Database, update_source_cursor
-from ..filtering import GroqClassifier
+from ..filtering import Classifier
 from ..models import ChannelMessage
 from ..reader import ChannelReader
 from .history import fetch_backfill_messages, fetch_new_messages
@@ -51,7 +51,7 @@ async def process_source(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     source: str,
     cursor: int,
     *,
@@ -105,7 +105,7 @@ async def _process_new_messages(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     source: str,
     cursor: int,
     *,
@@ -139,7 +139,7 @@ async def _process_backfill(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     source: str,
     cursor: int,
     *,
@@ -171,7 +171,7 @@ async def _process_messages_for_source(
     connection: Database,
     config: Config,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     source: str,
     messages: list[ChannelMessage],
     cursor: int,

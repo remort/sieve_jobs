@@ -4,16 +4,16 @@ import os
 from pathlib import Path
 
 import sieve_jobs.entrypoint as entrypoint
-from sieve_jobs.config import BOT_TOKEN_ENV, FILTER_API_KEY_ENV, SOURCES_ENV
+from sieve_jobs.config import BOT_TOKEN_ENV, GROQ_API_KEY_1_ENV, SOURCES_ENV
 
 
 def test_main_loads_dotenv_from_cwd(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    for name in (SOURCES_ENV, FILTER_API_KEY_ENV, BOT_TOKEN_ENV):
+    for name in (SOURCES_ENV, GROQ_API_KEY_1_ENV, BOT_TOKEN_ENV):
         monkeypatch.delenv(name, raising=False)
     (tmp_path / ".env").write_text(
         f'{SOURCES_ENV}="pythonrabota,devs_it"\n'
-        f'{FILTER_API_KEY_ENV}="gsk-test"\n'
+        f'{GROQ_API_KEY_1_ENV}="gsk-test"\n'
         f'{BOT_TOKEN_ENV}="123456:token"\n',
         encoding="utf-8",
     )
@@ -21,7 +21,7 @@ def test_main_loads_dotenv_from_cwd(tmp_path: Path, monkeypatch) -> None:
 
     assert entrypoint.main(["once"]) == 0
     assert os.environ[SOURCES_ENV] == "pythonrabota,devs_it"
-    assert os.environ[FILTER_API_KEY_ENV] == "gsk-test"
+    assert os.environ[GROQ_API_KEY_1_ENV] == "gsk-test"
     assert os.environ[BOT_TOKEN_ENV] == "123456:token"
 
 

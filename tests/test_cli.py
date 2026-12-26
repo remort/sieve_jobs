@@ -7,9 +7,9 @@ import pytest
 
 import sieve_jobs.cli as cli_module
 from sieve_jobs.cli import main
-from sieve_jobs.config import BOT_TOKEN_ENV, FILTER_API_KEY_ENV, SOURCES_ENV
+from sieve_jobs.config import BOT_TOKEN_ENV, GROQ_API_KEY_1_ENV, SOURCES_ENV, load_config
 from sieve_jobs.fetcher import FetchError
-from sieve_jobs.filtering import ClassificationResult
+from sieve_jobs.filtering import ClassificationResult, RouterClassifier
 from sieve_jobs.models import ChannelMessage, MessageKind
 
 
@@ -352,7 +352,7 @@ def test_dry_run_shows_posts_that_would_be_filtered(
     capsys,
 ) -> None:
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.setenv(FILTER_API_KEY_ENV, "gsk-test")
+    monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-test")
     config_path = write_config(tmp_path)
     config_path.write_text(
         config_path.read_text(encoding="utf-8")
@@ -423,3 +423,39 @@ def test_ctrl_c_is_handled_without_traceback(
     code = main(["--config", str(config_path), "--dry-run", "once"])
 
     assert code == 0
+
+
+def test_build_classifier_creates_router_from_classifier_config(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(GROQ_API_KEY_1_ENV, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    path = tmp_path / "router.yaml"
+    path.write_text(
+        """
+target_channel: "@my_aggregator"
+database_path: "data/test.sqlite3"
+filter_mode: "shadow"
+classifier:
+  providers:
+    gemini:
+      base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+      api_key_env: "GEMINI_API_KEY"
+    openrouter:
+      base_url: "https://openrouter.ai/api/v1"
+      api_key_env: "OPENROUTER_API_KEY"
+  classify:
+    - { provider: gemini, model: "gemini-3.5-flash-lite" }
+  tags:
+    - { provider: gemini, model: "gemini-2.5-flash-lite" }
+""",
+        encoding="utf-8",
+    )
+    config = load_config(path)
+
+    classifier = cli_module.build_classifier(config)
+
+    assert isinstance(classifier, RouterClassifier)

@@ -14,7 +14,7 @@
 - Python 3.11+.
 - Бот Telegram, добавленный администратором в целевой канал с правом публикации сообщений.
 - Доступ к `https://t.me/s/` и `https://api.telegram.org`.
-- Для `filter_mode: shadow` / `enforce` — API-ключ Groq и доступ к OpenAI-совместимому endpoint (по умолчанию `https://api.groq.com/openai/v1`).
+- Для `filter_mode: shadow` / `enforce` — хотя бы один ключ провайдера классификатора из `config.yaml` (Gemini `GEMINI_API_KEY`, OpenRouter `OPENROUTER_API_KEY`, Groq `GROQ_API_KEY_1`), либо одиночный OpenAI-совместимый endpoint через `FILTER_*`.
 
 ## Установка
 
@@ -44,13 +44,18 @@ cp .env-example .env
 
 ```dotenv
 SOURCES="pythonrabota,devs_it,forpython"
-FILTER_API_KEY="gsk_replace-me"
+GROQ_API_KEY_1="gsk_replace-me"
+GROQ_API_KEY_2="gsk_replace-me"
+GEMINI_API_KEY="replace-me"
+OPENROUTER_API_KEY="replace-me"
 TELEGRAM_BOT_TOKEN="123456:replace-me"
 ```
 
 - `TELEGRAM_BOT_TOKEN` — токен бота из `@BotFather` (не храните его в репозитории и в `config.yaml`). Обязателен для обычного запуска (`once`, `poll`, `backfill`); для `--dry-run` не требуется.
 - `SOURCES` — список публичных каналов через запятую (можно по одному в строке; `@` в начале имени допускается). Поле `sources` в `config.yaml` больше не используется.
-- `FILTER_API_KEY` — ключ Groq, нужен при `filter_mode: shadow` или `enforce` (в том числе для `tag_mode`).
+- `GROQ_API_KEY_1` — ключ Groq (или другая непустая строка для локального OpenAI-совместимого endpoint, если секция `classifier` не используется).
+- `GROQ_API_KEY_2` — необязательный второй ключ Groq с другого аккаунта; добавляет отдельную квоту и свой cooldown.
+- `GEMINI_API_KEY`, `OPENROUTER_API_KEY` — ключи провайдеров для секции `classifier` в `config.yaml`. Провайдер без заданного ключа просто пропускается.
 
 Файл `.env` добавлен в `.gitignore` и в репозиторий не попадает. Переменные окружения, заданные в оболочке, имеют приоритет над значениями из `.env`.
 
@@ -69,10 +74,13 @@ export PORT="10000"                                      # порт health-check
 |---|---|---|---|
 | `TELEGRAM_BOT_TOKEN` | да, кроме `--dry-run` | — | Токен бота Telegram; не логируется и не хранится в `config.yaml`. |
 | `SOURCES` | да | — | Публичные каналы через запятую или по одному в строке; `@` в начале допускается. Дубликаты и недопустимые символы дают ошибку конфигурации. |
-| `FILTER_API_KEY` | да при `filter_mode: shadow` / `enforce` | — | Ключ OpenAI-совместимого API (Groq по умолчанию); не логируется и не хранится в `config.yaml`. |
-| `FILTER_BASE_URL` | нет | `https://api.groq.com/openai/v1` | Базовый URL классификатора. |
-| `FILTER_MODEL` | нет | `openai/gpt-oss-20b` | Модель для классификации категории поста. |
-| `FILTER_TAG_MODEL` | нет | равен `FILTER_MODEL` | Модель для определения тегов вакансий. |
+| `GROQ_API_KEY_2` | нет | — | Второй ключ Groq (другой аккаунт) для отдельной квоты и failover. |
+| `GROQ_API_KEY_1` | да при `filter_mode: shadow` / `enforce`, если не настроены провайдеры в `classifier` | — | Ключ Groq (или заглушка для локального endpoint) для режима без секции `classifier`. В multi-provider режиме это ключ провайдера `groq`, если на него ссылается `api_key_env: GROQ_API_KEY_1`. Не логируется и не хранится в `config.yaml`. |
+| `GEMINI_API_KEY` | нет | — | Ключ Google AI Studio для провайдера Gemini в `classifier`. |
+| `OPENROUTER_API_KEY` | нет | — | Ключ OpenRouter для провайдера OpenRouter в `classifier`. |
+| `FILTER_BASE_URL` | нет | `https://api.groq.com/openai/v1` | Базовый URL классификатора в режиме без секции `classifier`. |
+| `FILTER_MODEL` | нет | `openai/gpt-oss-20b` | Модель классификации в режиме без секции `classifier`. |
+| `FILTER_TAG_MODEL` | нет | равен `FILTER_MODEL` | Модель тегов в режиме без секции `classifier`. |
 | `PORT` | нет | `10000` | Порт health-check сервера на `0.0.0.0`; целое число от 1 до 65535, иначе ошибка конфигурации. |
 
 ## Конфигурация
@@ -88,9 +96,39 @@ filter_mode: "off"            # off | shadow | enforce
 tag_mode: "off"               # off | shadow | enforce; requires filter_mode != off
 target_tags: []               # required when tag_mode != off, e.g. ["python", "devops"]
 tag_threshold: 0.8            # minimum tag confidence
+classifier:                   # optional multi-provider routing, see config.example.yaml
+  providers:
+    gemini:
+      base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+      api_key_env: "GEMINI_API_KEY"
+    openrouter:
+      base_url: "https://openrouter.ai/api/v1"
+      api_key_env: "OPENROUTER_API_KEY"
+    groq:
+      base_url: "https://api.groq.com/openai/v1"
+      api_key_env: "GROQ_API_KEY_1"
+    groq_2:                       # optional second Groq account
+      base_url: "https://api.groq.com/openai/v1"
+      api_key_env: "GROQ_API_KEY_2"
+  classify:
+    - { provider: gemini, model: "gemini-3.5-flash-lite" }
+    - { provider: openrouter, model: "z-ai/glm-5.3:free" }
+    - { provider: groq, model: "openai/gpt-oss-20b" }
+    - { provider: groq_2, model: "openai/gpt-oss-20b" }
+  tags:
+    - { provider: gemini, model: "gemini-3.5-flash-lite" }
+    - { provider: openrouter, model: "google/gemma-4-26b-a4b-it:free" }
+    - { provider: groq, model: "openai/gpt-oss-20b" }
+    - { provider: groq_2, model: "openai/gpt-oss-20b" }
 ```
 
-В `config.example.yaml` включены `filter_mode: enforce` и `tag_mode: enforce`, поэтому при копировании примера нужно задать `FILTER_API_KEY` и `target_tags`.
+В `config.example.yaml` включены `filter_mode: enforce` и `tag_mode: enforce`, поэтому при копировании примера нужно задать `target_tags` и ключи хотя бы одного провайдера из `classifier`.
+
+Секция `classifier` необязательна. Без неё используется одиночный OpenAI-совместимый endpoint из `GROQ_API_KEY_1` / `FILTER_BASE_URL` / `FILTER_MODEL` / `FILTER_TAG_MODEL` (поведение как раньше). С ней:
+- `providers` задаёт `base_url` и имя переменной окружения с ключом (`api_key_env`) для каждого провайдера. Провайдеры с пустой/отсутствующей переменной пропускаются.
+- `classify` — упорядоченная цепочка моделей для классификации категории; `tags` — цепочка для тегов вакансий. Если `tags` не указан, используется тот же список, что и `classify`.
+- `provider` в элементе цепочки должен быть описан в `providers`, `model` — имя модели у этого провайдера.
+- В `config.yaml` хранятся только имена переменных окружения, сами ключи остаются в `.env`.
 
 - `target_channel` — username или id целевого канала.
 - `database_path` — путь к файлу SQLite. Относительный путь считается от каталога конфига.
@@ -112,24 +150,33 @@ tag_threshold: 0.8            # minimum tag confidence
 - `target_tags` — список тегов, хотя бы один из которых должен быть у вакансии (логика ИЛИ). Например, `["python", "devops"]`. Теги нормализуются к нижнему регистру, пробелы и дефисы заменяются на `_`; поддерживаются алиасы вроде `python3`, `js`, `golang`, `tech support` → `support`.
 - `tag_threshold` — минимальная уверенность тега, по умолчанию `0.8`.
 
-Значения `SOURCES`, `FILTER_API_KEY` и `TELEGRAM_BOT_TOKEN` читаются из `.env` в текущем каталоге (или из переменных окружения, которые имеют приоритет). Переменные также можно экспортировать вручную:
+Значения `SOURCES`, `GROQ_API_KEY_1` и `TELEGRAM_BOT_TOKEN` читаются из `.env` в текущем каталоге (или из переменных окружения, которые имеют приоритет). Переменные также можно экспортировать вручную:
 
 ```bash
 export SOURCES="pythonrabota,devs_it,forpython"
 ```
 
-Настройки классификатора передаются через переменные окружения:
+В режиме без секции `classifier` настройки классификатора передаются через переменные окружения:
 
 ```bash
-export FILTER_API_KEY="replace-me"                                   # обязателен при filter_mode != off
+export GROQ_API_KEY_1="replace-me"                                   # обязателен при filter_mode != off
 export FILTER_BASE_URL="https://api.groq.com/openai/v1"              # необязательно
 export FILTER_MODEL="openai/gpt-oss-20b"                             # необязательно
 export FILTER_TAG_MODEL="llama-3.1-8b-instant"                       # необязательно, по умолчанию равен FILTER_MODEL
 ```
 
-Ключ `FILTER_API_KEY` не логируется и не хранится в `config.yaml`. Для локального Ollama укажите `FILTER_BASE_URL` и `FILTER_MODEL`, а в `FILTER_API_KEY` — любую непустую строку-заглушку.
+Ключи не логируются и не хранятся в `config.yaml`. Для локального Ollama укажите `FILTER_BASE_URL` и `FILTER_MODEL`, а в `GROQ_API_KEY_1` — любую непустую строку-заглушку.
 
-Все запросы к классификатору проходят через общий на процесс скользящий лимитер: по умолчанию не более 10 запросов за 60 секунд (free-план Groq для `openai/gpt-oss-20b`). Перед сетевым запросом и перед каждым повтором клиент ждёт свободный слот в окне; при ожидании в лог пишется `groq rate limiter wait=...`. Лимитер не отменяет дневной лимит Groq (100 запросов в сутки): он ограничивает только частоту запросов, а не их общее количество за день.
+В multi-provider режиме (`classifier`) запросы идут по цепочке сверху вниз; переключение на следующую модель происходит автоматически при ошибке:
+- `429` — бэкенд ставится на паузу (`Retry-After` или `retryDelay` из тела ответа, иначе 60 секунд) и запрос сразу уходит на следующий;
+- `401`, `402`, `403`, `404` — бэкенд отключается до перезапуска процесса;
+- таймаут, сеть, `5xx`, невалидный JSON или не прошедший проверку ответ модели — запрос уходит на следующий бэкенд;
+- если недоступны все бэкенды, возвращается `ClassificationError`, как при ошибке одиночного классификатора.
+
+У Gemini квоты считаются **на проект и на модель**: один API-ключ из проекта не даёт отдельной квоты, но разные модели (например, 3.5 Flash-Lite и 2.5 Flash-Lite) расходуют разные дневные лимиты. Поэтому в цепочку можно добавлять разные модели провайдера, если у них есть полезная квота. По наблюдениям на декабрь 2026: `gemini-3.5-flash-lite` — около 500 запросов в сутки, а `gemini-2.5-flash-lite`, `gemini-helium`, `gemini-3.8-flash`, `gemini-4-hydrogen` — около 20 в сутки; к тому же `gemini-2.5-flash-lite` недоступна новым проектам (404). Поэтому в примере оставлена только `gemini-3.5-flash-lite`. Дневные лимиты и названия моделей у провайдеров меняются — проверяйте актуальные значения в личном кабинете и AI Studio.
+
+
+В режиме без `classifier` все запросы к одному endpoint проходят через общий на процесс скользящий лимитер: по умолчанию не более 10 запросов за 60 секунд. В multi-provider режиме общий лимитер не применяется: за частотой следят блокировки по `429`. Лимитер не отменяет дневные квоты провайдеров.
 
 ## Запуск
 
@@ -227,7 +274,7 @@ ORDER BY status, filter_category;
 - Если второй классификатор отработал успешно, но не нашёл ни одного уверенного тега, сохраняется `tags = 'unclear'`, вакансия публикуется.
 - В `tag_mode: shadow` теги сохраняются и добавляются в текст поста, но публикация не блокируется.
 - В `tag_mode: enforce` вакансия пропускается, если уверенно определённые теги не пересекаются с `target_tags`. Условие — ИЛИ: достаточно одного совпадающего тега. Пропуск записывается как `status='skipped'`, `filter_category='vacancy'`, причина в `error`, курсор сдвигается.
-- Теги можно ограничить отдельной моделью через `FILTER_TAG_MODEL` (используется тот же endpoint и ключ).
+- Теги можно ограничить отдельной цепочкой моделей (`classifier.tags` в multi-provider режиме) или отдельной моделью через `FILTER_TAG_MODEL` в режиме без `classifier`.
 - Миграция SQLite добавляет колонку `tags TEXT` автоматически и идемпотентно в `init_db()`.
 
 Пример статистики по тегам:
@@ -301,4 +348,4 @@ cp data/sieve_jobs.sqlite3 "backups/sieve_jobs-$(date +%F-%H%M%S).sqlite3"
 python -m pytest
 ```
 
-Тесты фильтрации используют замоканный HTTP-клиент и не обращаются к реальному Groq API.
+Тесты фильтрации используют замоканный HTTP-клиент и не обращаются к реальным API провайдеров.

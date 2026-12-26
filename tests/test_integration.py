@@ -115,7 +115,7 @@ def make_config(
     initial_mode: str,
     backfill_posts: int,
     filter_mode: str = "off",
-    filter_api_key: str | None = None,
+    groq_api_key_1: str | None = None,
 ) -> Config:
     return Config(
         target_channel="@target_channel",
@@ -127,7 +127,7 @@ def make_config(
         backfill_posts=backfill_posts,
         bot_token=BOT_TOKEN,
         filter_mode=filter_mode,
-        filter_api_key=filter_api_key,
+        groq_api_key_1=groq_api_key_1,
     )
 
 
@@ -406,7 +406,7 @@ async def test_integration_enforce_publishes_vacancy_with_filter_category(
         initial_mode="backfill",
         backfill_posts=1,
         filter_mode="enforce",
-        filter_api_key="gsk-test",
+        groq_api_key_1="gsk-test",
     )
 
     connection = await connect_db(config.database_path)
@@ -475,7 +475,7 @@ async def test_integration_enforce_skips_resume_without_calling_bot_api(
         initial_mode="backfill",
         backfill_posts=1,
         filter_mode="enforce",
-        filter_api_key="gsk-test",
+        groq_api_key_1="gsk-test",
     )
 
     connection = await connect_db(config.database_path)

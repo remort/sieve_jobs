@@ -12,7 +12,7 @@ from ..db import (
 from ..filtering import (
     ClassificationError,
     ClassificationResult,
-    GroqClassifier,
+    Classifier,
     TagClassificationResult,
 )
 from ..message import PreparedMessage, prepare_message
@@ -56,7 +56,7 @@ class MessageProcessor:
     publisher: TelegramBotClient | None
     target_channel: str
     filter_mode: str
-    classifier: GroqClassifier | None
+    classifier: Classifier | None
     tag_mode: str
     target_tags: tuple[str, ...]
     tag_threshold: float
@@ -668,7 +668,7 @@ async def process_messages(
     publisher: TelegramBotClient | None,
     target_channel: str,
     filter_mode: str,
-    classifier: GroqClassifier | None,
+    classifier: Classifier | None,
     tag_mode: str,
     target_tags: tuple[str, ...],
     tag_threshold: float,

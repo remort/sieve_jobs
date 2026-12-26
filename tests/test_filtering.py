@@ -12,7 +12,9 @@ from sieve_jobs.filtering import (
     ClassificationError,
     ClassificationResult,
     GroqClassifier,
+    OpenAICompatibleClassifier,
     RateLimiter,
+    RouterClassifier,
     Tag,
     TagClassificationResult,
     clean_post_text,
@@ -485,3 +487,219 @@ async def test_classifier_applies_rate_limiter_before_each_retry() -> None:
     assert result.category == "vacancy"
     assert len(session.calls) == 2
     assert limiter.calls == 2
+
+
+def make_router_backend(
+    responses: list[Any],
+    *,
+    provider: str,
+    model: str,
+    max_retries: int = 1,
+    retry_delay_sec: float = 0.5,
+    retry_on_rate_limit: bool = False,
+) -> tuple[OpenAICompatibleClassifier, FakeSession, list[float]]:
+    session = FakeSession(responses)
+    sleeps: list[float] = []
+
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    backend = OpenAICompatibleClassifier(
+        API_KEY,
+        base_url=f"https://{provider}.test/v1",
+        model=model,
+        provider=provider,
+        max_retries=max_retries,
+        retry_delay_sec=retry_delay_sec,
+        retry_on_rate_limit=retry_on_rate_limit,
+        session=session,  # type: ignore[arg-type]
+        sleep=record_sleep,
+        rate_limiter=RateLimiter(
+            limit=1000,
+            window_sec=1.0,
+            sleep=record_sleep,
+        ),
+    )
+    return backend, session, sleeps
+
+
+def classify_response(
+    category: str = "vacancy",
+    confidence: float = 0.9,
+    reason: str = "вакансия",
+) -> FakeResponse:
+    return json_response(
+        {
+            "category": category,
+            "confidence": confidence,
+            "reason": reason,
+        }
+    )
+
+
+async def test_classifier_fails_fast_on_429_when_rate_limit_retry_disabled() -> None:
+    backend, session, sleeps = make_router_backend(
+        [FakeResponse(status_code=429, headers={"Retry-After": "7"})],
+        provider="gemini",
+        model="gemini-test",
+        max_retries=2,
+    )
+
+    with pytest.raises(ClassificationError) as exc_info:
+        await backend.classify("post")
+
+    assert exc_info.value.status_code == 429
+    assert exc_info.value.retry_after == 7.0
+    assert len(session.calls) == 1
+    assert sleeps == []
+
+
+async def test_classifier_extracts_retry_after_from_error_body() -> None:
+    payload = {
+        "error": {
+            "code": 429,
+            "details": [{"retryDelay": "26001s"}],
+        }
+    }
+    backend, _, _ = make_router_backend(
+        [FakeResponse(payload=payload, status_code=429)],
+        provider="gemini",
+        model="gemini-test",
+    )
+
+    with pytest.raises(ClassificationError) as exc_info:
+        await backend.classify("post")
+
+    assert exc_info.value.status_code == 429
+    assert exc_info.value.retry_after == 26001.0
+
+
+async def test_router_falls_back_on_429_and_skips_cooled_backend() -> None:
+    primary, primary_session, _ = make_router_backend(
+        [
+            FakeResponse(status_code=429, headers={"Retry-After": "120"}),
+            classify_response(category="vacancy", confidence=0.95),
+        ],
+        provider="gemini",
+        model="gemini-test",
+    )
+    fallback, fallback_session, _ = make_router_backend(
+        [
+            classify_response(category="ad", confidence=0.9, reason="реклама"),
+            classify_response(category="ad", confidence=0.9, reason="реклама"),
+        ],
+        provider="openrouter",
+        model="openrouter-test",
+    )
+    current_time = 100.0
+    router = RouterClassifier(
+        (primary, fallback),
+        (primary, fallback),
+        now=lambda: current_time,
+    )
+
+    first = await router.classify("первый пост")
+
+    assert first.category == "ad"
+    assert len(primary_session.calls) == 1
+    assert len(fallback_session.calls) == 1
+
+    second = await router.classify("второй пост")
+
+    assert second.category == "ad"
+    assert len(primary_session.calls) == 1
+    assert len(fallback_session.calls) == 2
+
+    current_time += 121.0
+    third = await router.classify("третий пост")
+
+    assert third.category == "vacancy"
+    assert len(primary_session.calls) == 2
+    assert len(fallback_session.calls) == 2
+
+
+async def test_router_falls_back_on_invalid_json() -> None:
+    primary, primary_session, _ = make_router_backend(
+        [FakeResponse(content='{"category": ')],
+        provider="gemini",
+        model="gemini-test",
+    )
+    fallback, fallback_session, _ = make_router_backend(
+        [classify_response(category="resume", confidence=0.88)],
+        provider="openrouter",
+        model="openrouter-test",
+    )
+    router = RouterClassifier((primary, fallback), (primary, fallback))
+
+    result = await router.classify("ищу работу")
+
+    assert result.category == "resume"
+    assert len(primary_session.calls) == 1
+    assert len(fallback_session.calls) == 1
+
+
+async def test_router_disables_backend_after_auth_error() -> None:
+    primary, primary_session, _ = make_router_backend(
+        [FakeResponse(status_code=401)],
+        provider="gemini",
+        model="gemini-test",
+    )
+    fallback, fallback_session, _ = make_router_backend(
+        [
+            classify_response(category="vacancy"),
+            classify_response(category="vacancy"),
+        ],
+        provider="openrouter",
+        model="openrouter-test",
+    )
+    router = RouterClassifier((primary, fallback), (primary, fallback))
+
+    await router.classify("первый пост")
+    await router.classify("второй пост")
+
+    assert len(primary_session.calls) == 1
+    assert len(fallback_session.calls) == 2
+
+
+async def test_router_uses_separate_backends_for_tags() -> None:
+    classify_backend, classify_session, _ = make_router_backend(
+        [classify_response(category="vacancy")],
+        provider="gemini",
+        model="gemini-test",
+    )
+    tag_backend, tag_session, _ = make_router_backend(
+        [
+            json_response(
+                {
+                    "tags": [{"name": "python", "confidence": 0.9}],
+                    "reason": "python vacancy",
+                }
+            )
+        ],
+        provider="openrouter",
+        model="openrouter-test",
+    )
+    router = RouterClassifier((classify_backend,), (tag_backend,))
+
+    result = await router.classify_tags("Ищем Python-разработчика")
+
+    assert [tag.name for tag in result.tags] == ["python"]
+    assert classify_session.calls == []
+    assert len(tag_session.calls) == 1
+
+
+async def test_router_raises_when_all_backends_fail() -> None:
+    primary, _, _ = make_router_backend(
+        [FakeResponse(status_code=500), FakeResponse(status_code=500)],
+        provider="gemini",
+        model="gemini-test",
+    )
+    fallback, _, _ = make_router_backend(
+        [FakeResponse(status_code=503), FakeResponse(status_code=503)],
+        provider="openrouter",
+        model="openrouter-test",
+    )
+    router = RouterClassifier((primary, fallback), (primary, fallback))
+
+    with pytest.raises(ClassificationError, match="HTTP 503"):
+        await router.classify("post")

@@ -24,7 +24,7 @@ from .models import (
     clean_post_text,
 )
 from .parsing import parse_model_content, parse_tags_content
-from .rate_limit import RateLimiter, get_global_rate_limiter
+from .rate_limit import NoopRateLimiter, RateLimiter, get_global_rate_limiter
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +58,59 @@ def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
     if raw_value is None:
         return None
 
-    try:
+    return _parse_delay_value(raw_value)
+
+
+def _parse_delay_value(raw_value: Any) -> float | None:
+    if isinstance(raw_value, bool):
+        return None
+    if isinstance(raw_value, (int, float)):
         value = float(raw_value)
+        return value if math.isfinite(value) and value >= 0 else None
+    if isinstance(raw_value, str):
+        stripped = raw_value.strip()
+        if stripped.endswith("s"):
+            stripped = stripped[:-1]
+        try:
+            value = float(stripped)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and value >= 0 else None
+    return None
+
+
+def _find_retry_delay(payload: Any) -> float | None:
+    if isinstance(payload, list):
+        for item in payload:
+            found = _find_retry_delay(item)
+            if found is not None:
+                return found
+        return None
+    if not isinstance(payload, dict):
+        return None
+
+    for key in ("retryDelay", "retry_after"):
+        found = _parse_delay_value(payload.get(key))
+        if found is not None:
+            return found
+
+    for key in ("error", "details"):
+        found = _find_retry_delay(payload.get(key))
+        if found is not None:
+            return found
+    return None
+
+
+def _response_retry_after(response: Any) -> float | None:
+    header_value = _parse_retry_after(response.headers)
+    if header_value is not None:
+        return header_value
+
+    try:
+        payload = response.json()
     except ValueError:
         return None
-    return value if math.isfinite(value) and value >= 0 else None
+    return _find_retry_delay(payload)
 
 
 def _prepare_text(text_html: str) -> str:
@@ -78,7 +126,7 @@ def _require_mapping(value: Any, message: str) -> dict[str, Any]:
     return value
 
 
-class GroqClassifier:
+class OpenAICompatibleClassifier:
     def __init__(
         self,
         api_key: str,
@@ -86,12 +134,14 @@ class GroqClassifier:
         base_url: str = DEFAULT_FILTER_BASE_URL,
         model: str = DEFAULT_FILTER_MODEL,
         tag_model: str | None = None,
+        provider: str = "",
         timeout: float = DEFAULT_TIMEOUT_SEC,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_delay_sec: float = DEFAULT_RETRY_DELAY_SEC,
+        retry_on_rate_limit: bool = True,
         session: httpx.AsyncClient | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-        rate_limiter: RateLimiter | None = None,
+        rate_limiter: RateLimiter | NoopRateLimiter | None = None,
     ) -> None:
         normalized_api_key = api_key.strip()
         normalized_base_url = base_url.strip().rstrip("/")
@@ -99,6 +149,7 @@ class GroqClassifier:
         normalized_tag_model = (
             tag_model.strip() if tag_model is not None else normalized_model
         )
+        normalized_provider = provider.strip()
         checks = (
             (bool(normalized_api_key), "api_key must not be empty"),
             (bool(normalized_base_url), "base_url must not be empty"),
@@ -116,9 +167,11 @@ class GroqClassifier:
         self._base_url = normalized_base_url
         self._model = normalized_model
         self._tag_model = normalized_tag_model
+        self._provider = normalized_provider
         self._timeout = timeout
         self._max_retries = max_retries
         self._retry_delay_sec = retry_delay_sec
+        self._retry_on_rate_limit = retry_on_rate_limit
         self._session = session if session is not None else httpx.AsyncClient()
         self._sleep = sleep
         self._rate_limiter = (
@@ -126,17 +179,32 @@ class GroqClassifier:
         )
         self._request_lock = asyncio.Lock()
 
+    @property
+    def label(self) -> str:
+        return self._display_model(self._model)
+
+    def _display_model(self, model: str) -> str:
+        if self._provider:
+            return f"{self._provider}/{model}"
+        return model
+
+    def __repr__(self) -> str:
+        return (
+            f"{type(self).__name__}(provider={self._provider!r}, "
+            f"model={self._model!r}, base_url={self._base_url!r})"
+        )
+
     async def classify(self, text_html: str) -> ClassificationResult:
         post_text = _prepare_text(text_html)
-        content = await self._complete(SYSTEM_PROMPT, self._model, post_text)
+        content = await self.complete(SYSTEM_PROMPT, self._model, post_text)
         return parse_model_content(content)
 
     async def classify_tags(self, text_html: str) -> TagClassificationResult:
         post_text = _prepare_text(text_html)
-        content = await self._complete(TAG_SYSTEM_PROMPT, self._tag_model, post_text)
+        content = await self.complete(TAG_SYSTEM_PROMPT, self._tag_model, post_text)
         return parse_tags_content(content)
 
-    async def _complete(
+    async def complete(
         self, system_prompt: str, model: str, post_text: str
     ) -> str:
         async with self._request_lock:
@@ -159,6 +227,7 @@ class GroqClassifier:
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
+        display_model = self._display_model(model)
         attempt = 0
         while True:
             await self._rate_limiter.acquire()
@@ -173,7 +242,7 @@ class GroqClassifier:
                         "classification request failed after %s attempts "
                         "model=%s reason=%s: %s",
                         attempt + 1,
-                        model,
+                        display_model,
                         type(exc).__name__,
                         safe_error,
                     )
@@ -184,11 +253,13 @@ class GroqClassifier:
                 await self._wait_before_retry(
                     attempt,
                     None,
-                    model=model,
+                    model=display_model,
                     reason=f"{type(exc).__name__}: {safe_error}",
                 )
             else:
-                content = await self._handle_response(response, attempt, model)
+                content = await self._handle_response(
+                    response, attempt, display_model
+                )
                 if content is not None:
                     return content
             attempt += 1
@@ -202,11 +273,15 @@ class GroqClassifier:
         error_text = _response_error_text(response)
         if error_text:
             reason = f"{reason}: {error_text}"
-        if (
+        retry_after = _response_retry_after(response)
+        should_retry = (
             response.status_code in RETRYABLE_STATUSES
             and attempt < self._max_retries
-        ):
-            retry_after = _parse_retry_after(response.headers)
+            and (
+                response.status_code != 429 or self._retry_on_rate_limit
+            )
+        )
+        if should_retry:
             await self._wait_before_retry(
                 attempt,
                 retry_after,
@@ -221,7 +296,9 @@ class GroqClassifier:
             reason,
         )
         raise ClassificationError(
-            f"classification request failed with HTTP {response.status_code}"
+            f"classification request failed with HTTP {response.status_code}",
+            status_code=response.status_code,
+            retry_after=retry_after,
         )
 
     def _extract_content(self, response: Any) -> str:
@@ -274,3 +351,6 @@ class GroqClassifier:
         )
         if delay > 0:
             await self._sleep(delay)
+
+
+GroqClassifier = OpenAICompatibleClassifier

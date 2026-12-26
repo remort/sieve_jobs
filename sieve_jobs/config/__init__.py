@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from .loader import load_config
-from .models import Config, ConfigError, SourceConfig
+from .models import Config, ConfigError, ClassifierBackendConfig, SourceConfig
 from .values import (
     BOT_TOKEN_ENV,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
     DEFAULT_TAG_THRESHOLD,
-    FILTER_API_KEY_ENV,
+    GROQ_API_KEY_1_ENV,
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,

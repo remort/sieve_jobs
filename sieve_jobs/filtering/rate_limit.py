@@ -67,3 +67,8 @@ _global_rate_limiter = RateLimiter()
 
 def get_global_rate_limiter() -> RateLimiter:
     return _global_rate_limiter
+
+
+class NoopRateLimiter:
+    async def acquire(self) -> None:
+        return None

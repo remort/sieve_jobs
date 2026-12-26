@@ -7,7 +7,7 @@ from ..config import (
     normalize_tag,
 )
 from ..db import VALID_FILTER_CATEGORIES
-from .client import GroqClassifier
+from .client import GroqClassifier, OpenAICompatibleClassifier
 from .constants import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     DEFAULT_MAX_RETRIES,
@@ -21,7 +21,7 @@ from .constants import (
     SYSTEM_PROMPT,
     TAG_SYSTEM_PROMPT,
 )
-from .rate_limit import RateLimiter, get_global_rate_limiter
+from .rate_limit import NoopRateLimiter, RateLimiter, get_global_rate_limiter
 from .models import (
     ClassificationError,
     ClassificationResult,
@@ -30,3 +30,6 @@ from .models import (
     clean_post_text,
     should_filter,
 )
+from .router import RouterClassifier
+
+Classifier = OpenAICompatibleClassifier | RouterClassifier

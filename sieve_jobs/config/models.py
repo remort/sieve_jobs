@@ -20,6 +20,14 @@ class SourceConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class ClassifierBackendConfig:
+    provider: str
+    base_url: str
+    model: str
+    api_key: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     target_channel: str
     sources: tuple[SourceConfig, ...]
@@ -30,10 +38,12 @@ class Config:
     backfill_posts: int
     bot_token: str | None = field(default=None, repr=False)
     filter_mode: str = "off"
-    filter_api_key: str | None = field(default=None, repr=False)
+    groq_api_key_1: str | None = field(default=None, repr=False)
     filter_base_url: str = DEFAULT_FILTER_BASE_URL
     filter_model: str = DEFAULT_FILTER_MODEL
     filter_tag_model: str | None = None
     tag_mode: str = "off"
     target_tags: tuple[str, ...] = ()
     tag_threshold: float = DEFAULT_TAG_THRESHOLD
+    classifier_classify: tuple[ClassifierBackendConfig, ...] = ()
+    classifier_tags: tuple[ClassifierBackendConfig, ...] = ()
