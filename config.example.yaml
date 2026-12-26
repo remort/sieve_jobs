@@ -9,11 +9,12 @@ tag_mode: "enforce"          # off | shadow | enforce; requires filter_mode != o
 target_tags: ["python", "devops"]  # OR: at least one tag must match
 tag_threshold: 0.8       # minimum tag confidence
 
-# Bot token is read from the TELEGRAM_BOT_TOKEN environment variable.
-# Groq filter settings are read from FILTER_API_KEY (required when filter_mode is not off),
+# Environment variables are read from .env (see .env-example):
+# SOURCES, TELEGRAM_BOT_TOKEN, FILTER_API_KEY.
+# Groq filter settings: FILTER_API_KEY (required when filter_mode is not off),
 # FILTER_BASE_URL (default: https://api.groq.com/openai/v1),
 # FILTER_MODEL (default: openai/gpt-oss-20b)
 # and FILTER_TAG_MODEL (optional, defaults to FILTER_MODEL).
-
-# Sources are read from the SOURCES environment variable, comma-separated, e.g.:
+#
+# SOURCES is comma-separated, e.g.:
 # SOURCES="pythonrabota,devs_it"

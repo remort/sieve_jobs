@@ -34,29 +34,27 @@ pip install -e ".[dev]"
 cp config.example.yaml config.yaml
 ```
 
-4. Передайте токен через переменную окружения (не храните его в репозитории и в `config.yaml`):
+4. Скопируйте пример окружения и заполните значения:
 
 ```bash
-export TELEGRAM_BOT_TOKEN="123456:replace-me"
+cp .env-example .env
 ```
 
-Токен обязателен для обычного запуска (`once`, `poll`, `backfill`); для `--dry-run` он не требуется.
+В `.env` хранятся:
 
-5. Задайте список публичных каналов через переменную окружения `SOURCES` (через запятую или по одному в строке; `@` в начале имени допускается):
-
-```bash
-export SOURCES="pythonrabota,devs_it,forpython"
+```dotenv
+SOURCES="pythonrabota,devs_it,forpython"
+FILTER_API_KEY="gsk_replace-me"
+TELEGRAM_BOT_TOKEN="123456:replace-me"
 ```
 
-Поле `sources` в `config.yaml` больше не используется: список источников читается только из `SOURCES`.
+- `TELEGRAM_BOT_TOKEN` — токен бота из `@BotFather` (не храните его в репозитории и в `config.yaml`). Обязателен для обычного запуска (`once`, `poll`, `backfill`); для `--dry-run` не требуется.
+- `SOURCES` — список публичных каналов через запятую (можно по одному в строке; `@` в начале имени допускается). Поле `sources` в `config.yaml` больше не используется.
+- `FILTER_API_KEY` — ключ Groq, нужен при `filter_mode: shadow` или `enforce` (в том числе для `tag_mode`).
 
-6. Если нужна фильтрация (`filter_mode: shadow` или `enforce`, в том числе для `tag_mode`), создайте ключ в Groq Console и передайте его через окружение:
+Файл `.env` добавлен в `.gitignore` и в репозиторий не попадает. Переменные окружения, заданные в оболочке, имеют приоритет над значениями из `.env`.
 
-```bash
-export FILTER_API_KEY="gsk_replace-me"
-```
-
-7. При необходимости задайте необязательные переменные окружения:
+5. При необходимости задайте необязательные переменные окружения:
 
 ```bash
 export FILTER_BASE_URL="https://api.groq.com/openai/v1"  # по умолчанию
@@ -114,7 +112,7 @@ tag_threshold: 0.8            # minimum tag confidence
 - `target_tags` — список тегов, хотя бы один из которых должен быть у вакансии (логика ИЛИ). Например, `["python", "devops"]`. Теги нормализуются к нижнему регистру, пробелы и дефисы заменяются на `_`; поддерживаются алиасы вроде `python3`, `js`, `golang`, `tech support` → `support`.
 - `tag_threshold` — минимальная уверенность тега, по умолчанию `0.8`.
 
-Список источников задаётся переменной окружения `SOURCES`: публичные каналы через запятую, можно в несколько строк; `@` в начале имени допускается:
+Значения `SOURCES`, `FILTER_API_KEY` и `TELEGRAM_BOT_TOKEN` читаются из `.env` в текущем каталоге (или из переменных окружения, которые имеют приоритет). Переменные также можно экспортировать вручную:
 
 ```bash
 export SOURCES="pythonrabota,devs_it,forpython"

@@ -12,6 +12,7 @@ dependencies = [
     "aiosqlite>=0.20",
     "beautifulsoup4>=4.12",
     "PyYAML>=6.0",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,7 @@ dev = [
 ]
 
 [project.scripts]
-sieve-jobs = "sieve_jobs.cli:main"
+sieve-jobs = "sieve_jobs.entrypoint:main"
 
 [tool.setuptools.packages.find]
 include = ["sieve_jobs*"]
