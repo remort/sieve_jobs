@@ -134,6 +134,12 @@ export FILTER_TAG_MODEL="llama-3.1-8b-instant"                       # необ�
 ## Запуск
 
 ```bash
+# Постоянный опрос через Make (config.yaml и .venv по умолчанию)
+make run
+
+# Один проход через Make
+make once
+
 # Один проход по всем источникам
 python -m sieve_jobs --config config.yaml once
 
