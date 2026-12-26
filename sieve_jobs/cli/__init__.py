@@ -15,7 +15,8 @@ from ..config import (
     load_config,
 )
 from ..db import Database, connect_db, init_db
-from ..fetcher import TelegramWebFetcher
+from ..dedup.backfill import run_dedup_backfill
+from ..fetcher import FetchError, TelegramWebFetcher
 from ..filtering import (
     Classifier,
     GroqClassifier,
@@ -82,10 +83,7 @@ def _build_router_classifier(config: Config) -> RouterClassifier:
     )
 
 
-def build_classifier(config: Config) -> Classifier | None:
-    if config.filter_mode == "off":
-        return None
-
+def build_classifier(config: Config) -> Classifier:
     if config.classifier_classify:
         return _build_router_classifier(config)
 
@@ -109,7 +107,7 @@ async def _run_poll(
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier,
     *,
     dry_run: bool,
 ) -> int:
@@ -130,9 +128,14 @@ async def _run_poll(
 
 
 async def _run(args: argparse.Namespace) -> int:
-    config = load_config(args.config, require_bot_token=not args.dry_run)
+    config = load_config(
+        args.config,
+        require_bot_token=not args.dry_run and args.command != "dedup-backfill",
+    )
 
-    uses_backfill = args.command == "backfill" or config.initial_mode == "backfill"
+    uses_backfill = args.command != "dedup-backfill" and (
+        args.command == "backfill" or config.initial_mode == "backfill"
+    )
     if uses_backfill and config.backfill_posts <= 0:
         raise ConfigError("backfill_posts must be greater than zero for backfill")
 
@@ -140,9 +143,12 @@ async def _run(args: argparse.Namespace) -> int:
     health_server: asyncio.Server | None = None
     try:
         await init_db(connection)
+        reader = build_reader(config)
+        if args.command == "dedup-backfill":
+            return await _run_dedup_backfill(connection, config, reader)
+
         health_server = await start_health_server()
         await report_public_ip()
-        reader = build_reader(config)
         publisher = None if args.dry_run else build_publisher(config)
         classifier = build_classifier(config)
 
@@ -171,13 +177,36 @@ async def _run(args: argparse.Namespace) -> int:
         await connection.close()
 
 
+async def _run_dedup_backfill(
+    connection: Database,
+    config: Config,
+    reader: ChannelReader,
+) -> int:
+    try:
+        result = await run_dedup_backfill(
+            connection,
+            reader,
+            sources=tuple(source.username for source in config.sources),
+        )
+    except FetchError as exc:
+        logger.error("dedup backfill failed: %s", exc)
+        return 1
+
+    print(
+        "dedup backfill: "
+        f"updated={result.updated} skipped={result.skipped} missing={result.missing}",
+        flush=True,
+    )
+    return 0
+
+
 async def _run_once(
     *,
     connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
-    classifier: GroqClassifier | None,
+    classifier: Classifier,
     dry_run: bool,
     force_backfill: bool,
 ) -> int:

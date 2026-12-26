@@ -11,9 +11,10 @@ FILTER_TAG_MODEL_ENV = "FILTER_TAG_MODEL"
 DEFAULT_FILTER_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_FILTER_MODEL = "openai/gpt-oss-20b"
 DEFAULT_TAG_THRESHOLD = 0.8
+DEFAULT_DEDUP_MAX_HAMMING = 14
+DEFAULT_DEDUP_THRESHOLD = 0.89
 VALID_INITIAL_MODES = ("new_only", "backfill")
-VALID_FILTER_MODES = ("off", "shadow", "enforce")
-VALID_TAG_MODES = ("off", "shadow", "enforce")
+VALID_DEDUP_MODES = ("off", "shadow", "enforce")
 USERNAME_CHARS = frozenset(string.ascii_letters + string.digits + "_")
 TAG_ALIASES = {
     "python3": "python",

@@ -187,10 +187,11 @@ async def _process_messages_for_source(
         dry_run=dry_run,
         publisher=publisher,
         target_channel=config.target_channel,
-        filter_mode=config.filter_mode,
         classifier=classifier,
-        tag_mode=config.tag_mode,
         target_tags=config.target_tags,
         tag_threshold=config.tag_threshold,
+        dedup_mode=config.dedup_mode,
+        dedup_max_hamming=config.dedup_max_hamming,
+        dedup_threshold=config.dedup_threshold,
         result=result,
     )

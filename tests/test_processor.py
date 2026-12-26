@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -9,7 +10,12 @@ import pytest
 import pytest_asyncio
 
 from sieve_jobs.bot_api import BotApiError
-from sieve_jobs.config import Config, SourceConfig
+from sieve_jobs.config import (
+    DEFAULT_DEDUP_MAX_HAMMING,
+    DEFAULT_DEDUP_THRESHOLD,
+    Config,
+    SourceConfig,
+)
 from sieve_jobs.db import (
     connect_db,
     ensure_sources,
@@ -17,7 +23,9 @@ from sieve_jobs.db import (
     get_source_states,
     init_db,
     update_source_cursor,
+    upsert_published_post,
 )
+from sieve_jobs.dedup import build_fingerprint
 from sieve_jobs.fetcher import FetchError
 from sieve_jobs.filtering import (
     ClassificationError,
@@ -145,11 +153,12 @@ def make_config(
     initial_mode: str = "new_only",
     backfill_posts: int = 2,
     poll_interval_sec: float = 30.0,
-    filter_mode: str = "off",
-    groq_api_key_1: str | None = None,
-    tag_mode: str = "off",
+    groq_api_key_1: str | None = "gsk-test",
     target_tags: tuple[str, ...] = (),
     tag_threshold: float = 0.8,
+    dedup_mode: str = "off",
+    dedup_max_hamming: int = DEFAULT_DEDUP_MAX_HAMMING,
+    dedup_threshold: float = DEFAULT_DEDUP_THRESHOLD,
 ) -> Config:
     return Config(
         target_channel="@target",
@@ -160,11 +169,12 @@ def make_config(
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token="secret-token",
-        filter_mode=filter_mode,
         groq_api_key_1=groq_api_key_1,
-        tag_mode=tag_mode,
         target_tags=target_tags,
         tag_threshold=tag_threshold,
+        dedup_mode=dedup_mode,
+        dedup_max_hamming=dedup_max_hamming,
+        dedup_threshold=dedup_threshold,
     )
 
 
@@ -214,11 +224,28 @@ class FakeClassifier:
         return outcome
 
 
+_real_process_pass = process_pass
+
+
+async def process_pass(**kwargs: Any):
+    if kwargs.get("classifier") is None:
+        kwargs["classifier"] = FakeClassifier()
+    return await _real_process_pass(**kwargs)
+
+
 def sent_message_ids(sender: FakeSender) -> list[int]:
     message_ids: list[int] = []
 
     for call in sender.calls:
         text = call["text"]
+        original_match = re.search(
+            r'<a href="https://t\.me/[^/]+/(\d+)">Оригинал',
+            text,
+        )
+        if original_match is not None:
+            message_ids.append(int(original_match.group(1)))
+            continue
+
         start = text.index("post ") + len("post ")
         raw_id = text[start:].split("<", 1)[0].strip()
         assert raw_id.isdigit()
@@ -468,18 +495,16 @@ async def test_already_sent_post_is_not_sent_twice_and_cursor_recovers(
         INSERT INTO published_posts (
             source,
             source_message_id,
-            content_hash,
             status,
             target_message_id,
             created_at,
             published_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             source,
             6,
-            "hash",
             "sent",
             900,
             "2026-12-22T00:00:00+00:00",
@@ -708,6 +733,7 @@ async def test_run_poll_runs_pass_and_sleeps_for_interval(
             config=make_config(tmp_path, poll_interval_sec=30.0),
             reader=reader,
             publisher=sender,
+            classifier=FakeClassifier(),
             on_pass=record_pass,
             sleep=fake_sleep,
         )
@@ -720,7 +746,13 @@ async def test_run_poll_runs_pass_and_sleeps_for_interval(
     assert sender.calls == []
 
 
-async def test_filter_mode_off_does_not_call_classifier(
+VACANCY_TEXT = (
+    "<b>Python backend developer wanted for remote team. "
+    "Stack: Django, PostgreSQL, Docker and Linux.</b>"
+)
+
+
+async def test_classification_and_tags_always_run_and_publish_vacancy(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -728,96 +760,121 @@ async def test_filter_mode_off_does_not_call_classifier(
     await ensure_sources(connection, [source])
     await update_source_cursor(connection, source, 1)
     classifier = FakeClassifier(
-        [ClassificationResult("resume", 0.95, "резюме")]
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("python", 0.96),),
+                reason="нужен Python-разработчик",
+            )
+        ],
     )
-    reader = FakeReader({source: [make_message(source, 2)]})
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
     sender = FakeSender()
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, filter_mode="off"),
+        config=make_config(tmp_path),
         reader=reader,
         publisher=sender,
         classifier=classifier,  # type: ignore[arg-type]
     )
 
     assert result.ok
-    assert classifier.calls == []
-    assert sent_message_ids(sender) == [2]
-    assert "Категория:" not in sender.calls[0]["text"]
-    row = await connection.fetchone(
-        """
-        SELECT status, filter_category
-        FROM published_posts
-        WHERE source = ? AND source_message_id = 2
-        """,
-        (source,),
-    )
-    assert row["status"] == "sent"
-    assert row["filter_category"] is None
-
-
-async def test_filter_mode_shadow_saves_category_and_publishes_resume(
-    tmp_path: Path,
-    connection,
-) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
-    classifier = FakeClassifier(
-        [ClassificationResult("resume", 0.93, "соискатель")]
-    )
-    reader = FakeReader({source: [make_message(source, 2)]})
-    sender = FakeSender()
-
-    result = await process_pass(
-        connection=connection,
-        config=make_config(
-            tmp_path,
-            filter_mode="shadow",
-            groq_api_key_1="gsk-test",
-        ),
-        reader=reader,
-        publisher=sender,
-        classifier=classifier,  # type: ignore[arg-type]
-    )
-
-    assert result.ok
-    assert len(classifier.calls) == 1
-    assert sent_message_ids(sender) == [2]
-    assert "Категория: resume" in sender.calls[0]["text"]
     assert result.published == 1
-    assert result.filtered == 0
+    assert len(classifier.calls) == 1
+    assert len(classifier.tag_calls) == 1
+    assert sent_message_ids(sender) == [2]
+    assert "Категория: vacancy" in sender.calls[0]["text"]
+    assert "Теги: python" in sender.calls[0]["text"]
     row = await connection.fetchone(
         """
-        SELECT status, filter_category
+        SELECT status, filter_category, tags, simhash, text_length
         FROM published_posts
         WHERE source = ? AND source_message_id = 2
         """,
         (source,),
     )
     assert row["status"] == "sent"
-    assert row["filter_category"] == "resume"
-    assert await get_source_states(connection) == {source: 2}
+    assert row["filter_category"] == "vacancy"
+    assert row["tags"] == "python"
+    assert len(row["simhash"]) == 32
+    assert row["text_length"] > 0
 
 
-async def test_filter_mode_shadow_classifier_error_does_not_block_publish(
+async def test_empty_target_tags_publishes_vacancy_with_unclear_tags(
     tmp_path: Path,
     connection,
 ) -> None:
     source = "pythonrabota"
     await ensure_sources(connection, [source])
     await update_source_cursor(connection, source, 1)
-    classifier = FakeClassifier([ClassificationError("groq down")])
-    reader = FakeReader({source: [make_message(source, 2)]})
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("php", 0.5),),
+                reason="возможно PHP",
+            )
+        ],
+    )
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
+    sender = FakeSender()
+
+    result = await process_pass(
+        connection=connection,
+        config=make_config(tmp_path, tag_threshold=0.8),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert result.published == 1
+    assert sent_message_ids(sender) == [2]
+    assert "Теги: unclear" in sender.calls[0]["text"]
+    row = await connection.fetchone(
+        """
+        SELECT tags, simhash
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    )
+    assert row["tags"] == "unclear"
+    assert len(row["simhash"]) == 32
+
+
+async def test_nonempty_target_tags_filters_vacancy_without_confident_tags(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")],
+        tag_outcomes=[
+            TagClassificationResult(
+                tags=(Tag("php", 0.5),),
+                reason="возможно PHP",
+            )
+        ],
+    )
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
     sender = FakeSender()
 
     result = await process_pass(
         connection=connection,
         config=make_config(
             tmp_path,
-            filter_mode="shadow",
-            groq_api_key_1="gsk-test",
+            target_tags=("python",),
+            tag_threshold=0.8,
         ),
         reader=reader,
         publisher=sender,
@@ -825,21 +882,26 @@ async def test_filter_mode_shadow_classifier_error_does_not_block_publish(
     )
 
     assert result.ok
-    assert sent_message_ids(sender) == [2]
-    assert await get_source_states(connection) == {source: 2}
+    assert result.published == 0
+    assert result.filtered == 1
+    assert sender.calls == []
     row = await connection.fetchone(
         """
-        SELECT status, filter_category
+        SELECT status, filter_category, tags, error, simhash, text_length
         FROM published_posts
         WHERE source = ? AND source_message_id = 2
         """,
         (source,),
     )
-    assert row["status"] == "sent"
-    assert row["filter_category"] is None
+    assert row["status"] == "skipped"
+    assert row["filter_category"] == "vacancy"
+    assert row["tags"] == "unclear"
+    assert row["error"] == "tags not in target_tags: unclear"
+    assert len(row["simhash"]) == 32
+    assert row["text_length"] > 0
 
 
-async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes_rest(
+async def test_filters_confident_non_vacancies_and_publishes_rest(
     tmp_path: Path,
     connection,
     caplog,
@@ -858,7 +920,7 @@ async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes
         {
             source: [
                 make_message(source, 2),
-                make_message(source, 3),
+                make_message(source, 3, text=VACANCY_TEXT),
                 make_message(source, 4),
             ]
         }
@@ -868,11 +930,7 @@ async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes
     with caplog.at_level("INFO", logger="sieve_jobs.processor"):
         result = await process_pass(
             connection=connection,
-            config=make_config(
-                tmp_path,
-                filter_mode="enforce",
-                groq_api_key_1="gsk-test",
-            ),
+            config=make_config(tmp_path),
             reader=reader,
             publisher=sender,
             classifier=classifier,  # type: ignore[arg-type]
@@ -888,17 +946,23 @@ async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes
     assert await get_source_states(connection) == {source: 4}
 
     rows = {
-        row["source_message_id"]: (row["status"], row["filter_category"], row["error"])
+        row["source_message_id"]: (
+            row["status"],
+            row["filter_category"],
+            row["error"],
+            row["simhash"],
+        )
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, status, filter_category, error
+            SELECT source_message_id, status, filter_category, error, simhash
             FROM published_posts
             """
         )
     }
-    assert rows[2] == ("skipped", "resume", "автор ищет работу")
-    assert rows[3] == ("sent", "vacancy", None)
-    assert rows[4] == ("sent", "ad", None)
+    assert rows[2] == ("skipped", "resume", "автор ищет работу", None)
+    assert rows[3][:3] == ("sent", "vacancy", None)
+    assert len(rows[3][3]) == 32
+    assert rows[4] == ("sent", "ad", None, None)
 
     assert any(
         "source=pythonrabota id=2" in record.message
@@ -917,7 +981,7 @@ async def test_filter_mode_enforce_filters_confident_non_vacancies_and_publishes
     )
 
 
-async def test_filter_mode_enforce_classifier_error_fails_without_advancing_cursor(
+async def test_classifier_error_fails_without_advancing_cursor(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -934,17 +998,13 @@ async def test_filter_mode_enforce_classifier_error_fails_without_advancing_curs
     reader = FakeReader(
         {
             source: [
-                make_message(source, 2, text="<b>post 2</b>"),
-                make_message(source, 3, text="<b>post 3</b>"),
+                make_message(source, 2, text=VACANCY_TEXT),
+                make_message(source, 3),
             ]
         }
     )
     sender = FakeSender()
-    config = make_config(
-        tmp_path,
-        filter_mode="enforce",
-        groq_api_key_1="gsk-test",
-    )
+    config = make_config(tmp_path)
 
     first_result = await process_pass(
         connection=connection,
@@ -963,7 +1023,7 @@ async def test_filter_mode_enforce_classifier_error_fails_without_advancing_curs
     assert await get_post_status(connection, source, 3) is None
     row = await connection.fetchone(
         """
-        SELECT status, error, filter_category
+        SELECT status, error, filter_category, simhash, text_length
         FROM published_posts
         WHERE source = ? AND source_message_id = 2
         """,
@@ -972,6 +1032,8 @@ async def test_filter_mode_enforce_classifier_error_fails_without_advancing_curs
     assert row["status"] == "failed"
     assert row["error"] == "groq unavailable"
     assert row["filter_category"] is None
+    assert row["simhash"] is None
+    assert row["text_length"] is None
 
     second_result = await process_pass(
         connection=connection,
@@ -988,7 +1050,7 @@ async def test_filter_mode_enforce_classifier_error_fails_without_advancing_curs
     assert await get_post_status(connection, source, 3) == "sent"
 
 
-async def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
+async def test_dry_run_shows_filtered_posts_without_writing_db(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -1012,11 +1074,7 @@ async def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
 
     result = await process_pass(
         connection=connection,
-        config=make_config(
-            tmp_path,
-            filter_mode="enforce",
-            groq_api_key_1="gsk-test",
-        ),
+        config=make_config(tmp_path),
         reader=reader,
         publisher=None,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1042,7 +1100,7 @@ async def test_dry_run_enforce_shows_filtered_posts_without_writing_db(
     assert row["count"] == 0
 
 
-async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
+async def test_tags_classify_only_vacancies_and_are_stored(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -1064,7 +1122,7 @@ async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
     reader = FakeReader(
         {
             source: [
-                make_message(source, 2),
+                make_message(source, 2, text=VACANCY_TEXT),
                 make_message(source, 3),
             ]
         }
@@ -1075,9 +1133,6 @@ async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
         connection=connection,
         config=make_config(
             tmp_path,
-            filter_mode="shadow",
-            groq_api_key_1="gsk-test",
-            tag_mode="shadow",
             target_tags=("python", "devops"),
         ),
         reader=reader,
@@ -1088,12 +1143,10 @@ async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
     assert result.ok
     assert len(classifier.calls) == 2
     assert len(classifier.tag_calls) == 1
-    assert sent_message_ids(sender) == [2, 3]
+    assert sent_message_ids(sender) == [2]
     assert "Категория: vacancy\nТеги: python" in sender.calls[0]["text"]
-    assert "Категория: resume" in sender.calls[1]["text"]
-    assert "Теги:" not in sender.calls[1]["text"]
-    assert result.published == 2
-    assert result.filtered == 0
+    assert result.published == 1
+    assert result.filtered == 1
 
     rows = {
         row["source_message_id"]: (row["status"], row["filter_category"], row["tags"])
@@ -1105,10 +1158,10 @@ async def test_tag_mode_shadow_classifies_only_vacancies_and_stores_tags(
         )
     }
     assert rows[2] == ("sent", "vacancy", "python")
-    assert rows[3] == ("sent", "resume", None)
+    assert rows[3] == ("skipped", "resume", None)
 
 
-async def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies(
+async def test_target_tags_match_any_and_skip_other_vacancies(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -1139,9 +1192,9 @@ async def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies
     reader = FakeReader(
         {
             source: [
-                make_message(source, 2),
-                make_message(source, 3),
-                make_message(source, 4),
+                make_message(source, 2, text=VACANCY_TEXT + " php"),
+                make_message(source, 3, text=VACANCY_TEXT + " devops"),
+                make_message(source, 4, text=VACANCY_TEXT + " python"),
             ]
         }
     )
@@ -1151,9 +1204,6 @@ async def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies
         connection=connection,
         config=make_config(
             tmp_path,
-            filter_mode="enforce",
-            groq_api_key_1="gsk-test",
-            tag_mode="enforce",
             target_tags=("python", "devops"),
         ),
         reader=reader,
@@ -1176,22 +1226,24 @@ async def test_tag_mode_enforce_matches_any_target_tag_and_skips_other_vacancies
             row["filter_category"],
             row["tags"],
             row["error"],
+            row["simhash"],
         )
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, status, filter_category, tags, error
+            SELECT source_message_id, status, filter_category, tags, error, simhash
             FROM published_posts
             """
         )
     }
-    assert rows[2] == (
+    assert rows[2][:4] == (
         "skipped",
         "vacancy",
         "php,backend",
         "tags not in target_tags: php,backend",
     )
-    assert rows[3] == ("sent", "vacancy", "devops", None)
-    assert rows[4] == ("sent", "vacancy", "python,php", None)
+    assert all(len(row[4]) == 32 for row in rows.values())
+    assert rows[3][:4] == ("sent", "vacancy", "devops", None)
+    assert rows[4][:4] == ("sent", "vacancy", "python,php", None)
 
 
 async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
@@ -1206,19 +1258,15 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[ClassificationError("tag provider down")],
     )
-    reader = FakeReader({source: [make_message(source, 2)]})
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
     sender = FakeSender()
 
     with caplog.at_level("INFO", logger="sieve_jobs.processor"):
         result = await process_pass(
             connection=connection,
-            config=make_config(
-                tmp_path,
-                filter_mode="enforce",
-                groq_api_key_1="gsk-test",
-                tag_mode="enforce",
-                target_tags=("python",),
-            ),
+            config=make_config(tmp_path, target_tags=("python",)),
             reader=reader,
             publisher=sender,
             classifier=classifier,  # type: ignore[arg-type]
@@ -1233,7 +1281,7 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
     assert await get_source_states(connection) == {source: 2}
     row = await connection.fetchone(
         """
-        SELECT status, filter_category, tags
+        SELECT status, filter_category, tags, simhash
         FROM published_posts
         WHERE source = ? AND source_message_id = 2
         """,
@@ -1242,6 +1290,7 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
     assert row["status"] == "sent"
     assert row["filter_category"] == "vacancy"
     assert row["tags"] == "unknown"
+    assert len(row["simhash"]) == 32
     assert any(
         "source=pythonrabota id=2" in record.message
         and "result=tag_classification_failed" in record.message
@@ -1250,55 +1299,7 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
     )
 
 
-async def test_low_confidence_tags_publish_vacancy_with_unclear_tags(
-    tmp_path: Path,
-    connection,
-) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
-    classifier = FakeClassifier(
-        [ClassificationResult("vacancy", 0.95, "вакансия")],
-        tag_outcomes=[
-            TagClassificationResult(
-                tags=(Tag("php", 0.5),),
-                reason="возможно PHP",
-            )
-        ],
-    )
-    reader = FakeReader({source: [make_message(source, 2)]})
-    sender = FakeSender()
-
-    result = await process_pass(
-        connection=connection,
-        config=make_config(
-            tmp_path,
-            filter_mode="enforce",
-            groq_api_key_1="gsk-test",
-            tag_mode="enforce",
-            target_tags=("python",),
-            tag_threshold=0.8,
-        ),
-        reader=reader,
-        publisher=sender,
-        classifier=classifier,  # type: ignore[arg-type]
-    )
-
-    assert result.ok
-    assert result.published == 1
-    assert sent_message_ids(sender) == [2]
-    row = await connection.fetchone(
-        """
-        SELECT tags
-        FROM published_posts
-        WHERE source = ? AND source_message_id = 2
-        """,
-        (source,),
-    )
-    assert row["tags"] == "unclear"
-
-
-async def test_dry_run_enforce_tag_filter_shows_tags_without_writing_db(
+async def test_dry_run_tag_filter_shows_tags_without_writing_db(
     tmp_path: Path,
     connection,
 ) -> None:
@@ -1318,13 +1319,7 @@ async def test_dry_run_enforce_tag_filter_shows_tags_without_writing_db(
 
     result = await process_pass(
         connection=connection,
-        config=make_config(
-            tmp_path,
-            filter_mode="enforce",
-            groq_api_key_1="gsk-test",
-            tag_mode="enforce",
-            target_tags=("python",),
-        ),
+        config=make_config(tmp_path, target_tags=("python",)),
         reader=reader,
         publisher=None,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1346,3 +1341,302 @@ async def test_dry_run_enforce_tag_filter_shows_tags_without_writing_db(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
     assert row["count"] == 0
+
+
+async def _seed_vacancy_fingerprint(
+    connection,
+    *,
+    source: str,
+    message_id: int,
+    text: str,
+    status: str = "sent",
+) -> None:
+    fingerprint = build_fingerprint(text)
+    assert fingerprint is not None
+    await upsert_published_post(
+        connection,
+        source=source,
+        source_message_id=message_id,
+        status=status,
+        filter_category="vacancy",
+        simhash=fingerprint.simhash,
+        text_length=fingerprint.text_length,
+    )
+
+
+async def test_dedup_enforce_skips_duplicate_before_classifier(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    await _seed_vacancy_fingerprint(
+        connection,
+        source="old_source",
+        message_id=1,
+        text=VACANCY_TEXT,
+    )
+    classifier = FakeClassifier()
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
+    sender = FakeSender()
+
+    result = await process_pass(
+        connection=connection,
+        config=make_config(tmp_path, dedup_mode="enforce"),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert classifier.calls == []
+    assert classifier.tag_calls == []
+    assert sender.calls == []
+    assert result.published == 0
+    assert result.skipped == 1
+    assert await get_source_states(connection) == {source: 2}
+    row = await connection.fetchone(
+        """
+        SELECT status, filter_category, error, simhash, text_length
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    )
+    fingerprint = build_fingerprint(VACANCY_TEXT)
+    assert fingerprint is not None
+    assert row["status"] == "skipped"
+    assert row["filter_category"] == "vacancy"
+    assert row["error"] == "duplicate of old_source/1"
+    assert row["simhash"] == fingerprint.simhash
+    assert row["text_length"] == fingerprint.text_length
+
+
+async def test_dedup_enforce_skips_duplicate_within_same_batch(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    classifier = FakeClassifier()
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2, text=VACANCY_TEXT),
+                make_message(source, 3, text=VACANCY_TEXT),
+            ]
+        }
+    )
+    sender = FakeSender()
+
+    result = await process_pass(
+        connection=connection,
+        config=make_config(tmp_path, dedup_mode="enforce"),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert result.published == 1
+    assert result.skipped == 1
+    assert len(classifier.calls) == 1
+    assert len(classifier.tag_calls) == 1
+    assert sent_message_ids(sender) == [2]
+    assert await get_post_status(connection, source, 2) == "sent"
+    assert await get_post_status(connection, source, 3) == "skipped"
+    row = await connection.fetchone(
+        """
+        SELECT error FROM published_posts
+        WHERE source = ? AND source_message_id = 3
+        """,
+        (source,),
+    )
+    assert row["error"] == f"duplicate of {source}/2"
+
+
+async def test_longer_duplicate_becomes_representative(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    fingerprint = build_fingerprint(VACANCY_TEXT)
+    assert fingerprint is not None
+    await upsert_published_post(
+        connection,
+        source="old_source",
+        source_message_id=1,
+        status="sent",
+        filter_category="vacancy",
+        simhash=fingerprint.simhash,
+        text_length=fingerprint.text_length - 10,
+    )
+    classifier = FakeClassifier()
+    reader = FakeReader(
+        {
+            source: [
+                make_message(source, 2, text=VACANCY_TEXT),
+                make_message(source, 3, text=VACANCY_TEXT),
+            ]
+        }
+    )
+    sender = FakeSender()
+
+    result = await process_pass(
+        connection=connection,
+        config=make_config(tmp_path, dedup_mode="enforce"),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert result.ok
+    assert result.published == 0
+    assert result.skipped == 2
+    assert classifier.calls == []
+    assert sender.calls == []
+    rows = {
+        row["source_message_id"]: row
+        for row in await connection.fetchall(
+            """
+            SELECT source_message_id, text_length, error
+            FROM published_posts
+            WHERE source = ?
+            """,
+            (source,),
+        )
+    }
+    assert rows[2]["text_length"] == fingerprint.text_length
+    assert rows[2]["error"] == "duplicate of old_source/1"
+    assert rows[3]["error"] == "duplicate of pythonrabota/2"
+
+
+async def test_dedup_shadow_logs_and_publishes_duplicate(
+    tmp_path: Path,
+    connection,
+    caplog,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    await _seed_vacancy_fingerprint(
+        connection,
+        source="old_source",
+        message_id=1,
+        text=VACANCY_TEXT,
+    )
+    classifier = FakeClassifier()
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
+    sender = FakeSender()
+
+    with caplog.at_level("INFO", logger="sieve_jobs.processor"):
+        result = await process_pass(
+            connection=connection,
+            config=make_config(tmp_path, dedup_mode="shadow"),
+            reader=reader,
+            publisher=sender,
+            classifier=classifier,  # type: ignore[arg-type]
+        )
+
+    assert result.ok
+    assert result.published == 1
+    assert len(classifier.calls) == 1
+    assert sent_message_ids(sender) == [2]
+    assert await get_post_status(connection, source, 2) == "sent"
+    assert any(
+        "result=duplicate_detected" in record.message
+        and "duplicate_of=old_source/1" in record.message
+        for record in caplog.records
+    )
+
+
+async def test_send_error_does_not_save_simhash(
+    tmp_path: Path,
+    connection,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    classifier = FakeClassifier(
+        [ClassificationResult("vacancy", 0.95, "вакансия")]
+    )
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
+    sender = FakeSender([BotApiError("send failed")])
+
+    result = await process_pass(
+        connection=connection,
+        config=make_config(tmp_path),
+        reader=reader,
+        publisher=sender,
+        classifier=classifier,  # type: ignore[arg-type]
+    )
+
+    assert not result.ok
+    assert result.failed == 1
+    assert await get_source_states(connection) == {source: 1}
+    row = await connection.fetchone(
+        """
+        SELECT status, filter_category, simhash, text_length
+        FROM published_posts
+        WHERE source = ? AND source_message_id = 2
+        """,
+        (source,),
+    )
+    assert row["status"] == "failed"
+    assert row["filter_category"] == "vacancy"
+    assert row["simhash"] is None
+    assert row["text_length"] is None
+
+
+async def test_dry_run_duplicate_does_not_change_db(
+    tmp_path: Path,
+    connection,
+    caplog,
+) -> None:
+    source = "pythonrabota"
+    await ensure_sources(connection, [source])
+    await update_source_cursor(connection, source, 1)
+    await _seed_vacancy_fingerprint(
+        connection,
+        source="old_source",
+        message_id=1,
+        text=VACANCY_TEXT,
+    )
+    classifier = FakeClassifier()
+    reader = FakeReader(
+        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+    )
+
+    with caplog.at_level("INFO", logger="sieve_jobs.processor"):
+        result = await process_pass(
+            connection=connection,
+            config=make_config(tmp_path, dedup_mode="enforce"),
+            reader=reader,
+            publisher=None,
+            classifier=classifier,  # type: ignore[arg-type]
+            dry_run=True,
+        )
+
+    assert result.ok
+    assert result.dry_run
+    assert result.skipped == 1
+    assert classifier.calls == []
+    assert await get_source_states(connection) == {source: 1}
+    row = await connection.fetchone(
+        "SELECT COUNT(*) AS count FROM published_posts"
+    )
+    assert row["count"] == 1
+    assert any(
+        "result=dry_run_skip reason=duplicate" in record.message
+        for record in caplog.records
+    )

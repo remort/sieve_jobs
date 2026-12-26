@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
 import html
-import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -28,20 +26,6 @@ class PreparedMessage:
     source_message_id: int
     text: str
     reply_markup: ReplyMarkup | None
-
-    @property
-    def content_hash(self) -> str:
-        payload = self.text
-        if self.reply_markup is not None:
-            markup_json = json.dumps(
-                self.reply_markup,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            )
-            payload = f"{payload}\n{markup_json}"
-
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

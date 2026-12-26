@@ -5,9 +5,16 @@ from dataclasses import dataclass
 from ..bot_api import BotApiError, TelegramBotClient
 from ..db import (
     Database,
+    fetch_post_fingerprints,
     get_post_status,
     upsert_published_post,
     utc_now_iso,
+)
+from ..dedup import (
+    DedupFingerprint,
+    DuplicateMatch,
+    build_fingerprint,
+    find_duplicate,
 )
 from ..filtering import (
     ClassificationError,
@@ -20,7 +27,7 @@ from ..models import ChannelMessage
 from .cursor import advance_cursor
 from .log_fields import classification_log_fields, logger, tags_log_fields
 from .models import FilteredPost, PlannedPost, SourceResult
-from .post_utils import fallback_content_hash, make_preview
+from .post_utils import make_preview
 
 ALREADY_PROCESSED_STATUSES = frozenset({"sent", "skipped"})
 
@@ -48,6 +55,18 @@ def _classification_category(
     return classification.result.category
 
 
+def _fingerprint_fields(
+    category: str | None,
+    fingerprint: DedupFingerprint | None,
+) -> dict[str, str | int]:
+    if category != "vacancy" or fingerprint is None:
+        return {}
+    return {
+        "simhash": fingerprint.simhash,
+        "text_length": fingerprint.text_length,
+    }
+
+
 @dataclass(slots=True)
 class MessageProcessor:
     connection: Database
@@ -55,11 +74,12 @@ class MessageProcessor:
     dry_run: bool
     publisher: TelegramBotClient | None
     target_channel: str
-    filter_mode: str
     classifier: Classifier | None
-    tag_mode: str
     target_tags: tuple[str, ...]
     tag_threshold: float
+    dedup_mode: str
+    dedup_max_hamming: int
+    dedup_threshold: float
     result: SourceResult
     current_cursor: int
 
@@ -85,7 +105,104 @@ class MessageProcessor:
             await self._handle_unpublishable(message)
             return False
 
-        return await self._handle_publishable(message)
+        fingerprint = build_fingerprint(message.text_html or "")
+        duplicate = await self._find_duplicate(message, fingerprint)
+        if duplicate is not None:
+            if self.dedup_mode == "enforce":
+                await self._handle_duplicate(message, fingerprint, duplicate)
+                return False
+            self._log_duplicate_detected(message, duplicate)
+
+        return await self._handle_publishable(message, fingerprint)
+
+    async def _find_duplicate(
+        self,
+        message: ChannelMessage,
+        fingerprint: DedupFingerprint | None,
+    ) -> DuplicateMatch | None:
+        if self.dedup_mode == "off" or fingerprint is None:
+            return None
+
+        records = [
+            record
+            for record in await fetch_post_fingerprints(self.connection)
+            if not (
+                record.source == message.source
+                and record.source_message_id == message.message_id
+            )
+        ]
+        return find_duplicate(
+            fingerprint,
+            records,
+            max_hamming=self.dedup_max_hamming,
+            threshold=self.dedup_threshold,
+        )
+
+    def _log_duplicate_detected(
+        self,
+        message: ChannelMessage,
+        duplicate: DuplicateMatch,
+    ) -> None:
+        logger.info(
+            "source=%s id=%s result=duplicate_detected duplicate_of=%s/%s "
+            "hamming=%s similarity=%.3f",
+            self.source,
+            message.message_id,
+            duplicate.source,
+            duplicate.source_message_id,
+            duplicate.hamming,
+            duplicate.similarity,
+        )
+
+    async def _handle_duplicate(
+        self,
+        message: ChannelMessage,
+        fingerprint: DedupFingerprint | None,
+        duplicate: DuplicateMatch,
+    ) -> None:
+        self.result.skipped += 1
+        duplicate_ref = f"{duplicate.source}/{duplicate.source_message_id}"
+        error_text = f"duplicate of {duplicate_ref}"
+
+        if self.dry_run:
+            logger.info(
+                "source=%s id=%s result=dry_run_skip reason=duplicate "
+                "duplicate_of=%s hamming=%s similarity=%.3f",
+                self.source,
+                message.message_id,
+                duplicate_ref,
+                duplicate.hamming,
+                duplicate.similarity,
+            )
+            return
+
+        logger.info(
+            "source=%s id=%s result=skipped reason=duplicate duplicate_of=%s "
+            "hamming=%s similarity=%.3f",
+            self.source,
+            message.message_id,
+            duplicate_ref,
+            duplicate.hamming,
+            duplicate.similarity,
+        )
+        async with self.connection.transaction() as tx:
+            await upsert_published_post(
+                tx,
+                source=self.source,
+                source_message_id=message.message_id,
+                status="skipped",
+                error=error_text,
+                filter_category="vacancy",
+                created_at=utc_now_iso(),
+                **_fingerprint_fields("vacancy", fingerprint),
+            )
+            new_cursor = await advance_cursor(
+                tx,
+                self.source,
+                self.current_cursor,
+                message.message_id,
+            )
+        self.current_cursor = new_cursor
 
     async def _handle_already_processed(
         self,
@@ -132,7 +249,6 @@ class MessageProcessor:
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=fallback_content_hash(message),
                 status="skipped",
                 error=error_text,
                 created_at=timestamp,
@@ -145,15 +261,18 @@ class MessageProcessor:
             )
         self.current_cursor = new_cursor
 
-    async def _handle_publishable(self, message: ChannelMessage) -> bool:
+    async def _handle_publishable(
+        self,
+        message: ChannelMessage,
+        fingerprint: DedupFingerprint | None,
+    ) -> bool:
         classification = await self._classify(message)
         if classification.error is not None:
-            should_stop = await self._handle_classification_failure(
+            await self._handle_classification_error(
                 message,
                 classification.error,
             )
-            if should_stop:
-                return True
+            return True
 
         tag_outcome = await self._resolve_tags(message, classification)
         prepared = await self._prepare_message(message, classification, tag_outcome)
@@ -165,25 +284,8 @@ class MessageProcessor:
             classification,
             tag_outcome,
             prepared,
+            fingerprint,
         )
-
-    async def _handle_classification_failure(
-        self,
-        message: ChannelMessage,
-        error_text: str,
-    ) -> bool:
-        if self.filter_mode == "enforce":
-            await self._handle_classification_error(message, error_text)
-            return True
-
-        logger.warning(
-            "source=%s id=%s %s result=published",
-            self.source,
-            message.message_id,
-            classification_log_fields(None, reason=error_text),
-        )
-
-        return False
 
     async def _handle_ready_message(
         self,
@@ -191,6 +293,7 @@ class MessageProcessor:
         classification: ClassificationOutcome,
         tag_outcome: TagOutcome,
         prepared: PreparedMessage,
+        fingerprint: DedupFingerprint | None,
     ) -> bool:
         filter_reason = self._get_filter_reason(classification, tag_outcome)
         if filter_reason is not None:
@@ -200,6 +303,7 @@ class MessageProcessor:
                 tag_outcome,
                 prepared,
                 filter_reason,
+                fingerprint,
             )
             return False
 
@@ -207,16 +311,17 @@ class MessageProcessor:
             self._handle_dry_run(message, classification, tag_outcome, prepared)
             return False
 
-        return await self._handle_send(message, classification, tag_outcome, prepared)
+        return await self._handle_send(
+            message,
+            classification,
+            tag_outcome,
+            prepared,
+            fingerprint,
+        )
 
     async def _classify(self, message: ChannelMessage) -> ClassificationOutcome:
-        if self.filter_mode == "off":
-            return ClassificationOutcome()
-
         if self.classifier is None:
-            raise RuntimeError(
-                "classifier is required when filter_mode is not off"
-            )
+            raise RuntimeError("classifier is required")
 
         try:
             result = await self.classifier.classify(message.text_html or "")
@@ -247,7 +352,6 @@ class MessageProcessor:
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=fallback_content_hash(message),
                 status="failed",
                 error=error_text,
                 created_at=utc_now_iso(),
@@ -262,9 +366,7 @@ class MessageProcessor:
             return TagOutcome()
 
         if self.classifier is None:
-            raise RuntimeError(
-                "classifier is required when tag_mode is not off"
-            )
+            raise RuntimeError("classifier is required for tag classification")
 
         try:
             tag_result = await self.classifier.classify_tags(message.text_html or "")
@@ -297,12 +399,7 @@ class MessageProcessor:
         self,
         classification: ClassificationResult | None,
     ) -> bool:
-        return (
-            self.tag_mode != "off"
-            and bool(self.target_tags)
-            and classification is not None
-            and classification.category == "vacancy"
-        )
+        return classification is not None and classification.category == "vacancy"
 
     def _build_tag_outcome(
         self,
@@ -310,7 +407,11 @@ class MessageProcessor:
     ) -> TagOutcome:
         confident_tags = tag_result.confident_tags(threshold=self.tag_threshold)
         if not confident_tags:
-            return TagOutcome(tags="unclear", result=tag_result)
+            return TagOutcome(
+                tags="unclear",
+                result=tag_result,
+                matches_target=False if self.target_tags else None,
+            )
 
         tags = ",".join(confident_tags)
         target_tag_set = set(self.target_tags)
@@ -368,7 +469,6 @@ class MessageProcessor:
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=fallback_content_hash(message),
                 status="failed",
                 error=error_text,
                 tags=tag_outcome.tags,
@@ -384,12 +484,11 @@ class MessageProcessor:
         if result is None:
             return None
 
-        if self.filter_mode == "enforce" and result.should_filter():
+        if result.should_filter():
             return result.reason or f"filtered as {result.category}"
 
         tags_rejected = (
-            self.filter_mode == "enforce"
-            and self.tag_mode == "enforce"
+            bool(self.target_tags)
             and result.category == "vacancy"
             and tag_outcome.matches_target is False
         )
@@ -405,6 +504,7 @@ class MessageProcessor:
         tag_outcome: TagOutcome,
         prepared: PreparedMessage,
         filter_reason: str,
+        fingerprint: DedupFingerprint | None,
     ) -> None:
         classification_result = classification.result
         if classification_result is None:
@@ -434,6 +534,7 @@ class MessageProcessor:
             tag_outcome,
             prepared,
             filter_reason,
+            fingerprint,
         )
 
     def _log_filtered(
@@ -483,18 +584,22 @@ class MessageProcessor:
         tag_outcome: TagOutcome,
         prepared: PreparedMessage,
         filter_reason: str,
+        fingerprint: DedupFingerprint | None,
     ) -> None:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=prepared.content_hash,
                 status="skipped",
                 error=filter_reason,
                 filter_category=classification_result.category,
                 tags=tag_outcome.tags,
                 created_at=utc_now_iso(),
+                **_fingerprint_fields(
+                    classification_result.category,
+                    fingerprint,
+                ),
             )
             new_cursor = await advance_cursor(
                 tx,
@@ -539,6 +644,7 @@ class MessageProcessor:
         classification: ClassificationOutcome,
         tag_outcome: TagOutcome,
         prepared: PreparedMessage,
+        fingerprint: DedupFingerprint | None,
     ) -> bool:
         if self.publisher is None:
             raise RuntimeError("publisher is required when dry_run is disabled")
@@ -568,6 +674,7 @@ class MessageProcessor:
             prepared,
             target_message_id,
             filter_category,
+            fingerprint,
         )
         return False
 
@@ -579,6 +686,7 @@ class MessageProcessor:
         prepared: PreparedMessage,
         target_message_id: int,
         filter_category: str | None,
+        fingerprint: DedupFingerprint | None,
     ) -> None:
         timestamp = utc_now_iso()
 
@@ -587,13 +695,13 @@ class MessageProcessor:
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=prepared.content_hash,
                 status="sent",
                 target_message_id=target_message_id,
                 filter_category=filter_category,
                 tags=tag_outcome.tags,
                 created_at=timestamp,
                 published_at=timestamp,
+                **_fingerprint_fields(filter_category, fingerprint),
             )
             new_cursor = await advance_cursor(
                 tx,
@@ -649,7 +757,6 @@ class MessageProcessor:
                 tx,
                 source=self.source,
                 source_message_id=message.message_id,
-                content_hash=prepared.content_hash,
                 status="failed",
                 error=error_text,
                 filter_category=filter_category,
@@ -667,11 +774,12 @@ async def process_messages(
     dry_run: bool,
     publisher: TelegramBotClient | None,
     target_channel: str,
-    filter_mode: str,
     classifier: Classifier | None,
-    tag_mode: str,
     target_tags: tuple[str, ...],
     tag_threshold: float,
+    dedup_mode: str,
+    dedup_max_hamming: int,
+    dedup_threshold: float,
     result: SourceResult,
 ) -> int:
     processor = MessageProcessor(
@@ -680,11 +788,12 @@ async def process_messages(
         dry_run=dry_run,
         publisher=publisher,
         target_channel=target_channel,
-        filter_mode=filter_mode,
         classifier=classifier,
-        tag_mode=tag_mode,
         target_tags=target_tags,
         tag_threshold=tag_threshold,
+        dedup_mode=dedup_mode,
+        dedup_max_hamming=dedup_max_hamming,
+        dedup_threshold=dedup_threshold,
         result=result,
         current_cursor=cursor,
     )

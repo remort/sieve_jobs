@@ -4,6 +4,8 @@ import pytest
 
 from sieve_jobs.config import (
     BOT_TOKEN_ENV,
+    DEFAULT_DEDUP_MAX_HAMMING,
+    DEFAULT_DEDUP_THRESHOLD,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
     DEFAULT_TAG_THRESHOLD,
@@ -20,6 +22,7 @@ from sieve_jobs.config import (
 @pytest.fixture(autouse=True)
 def default_sources_env(monkeypatch):
     monkeypatch.setenv(SOURCES_ENV, "pythonrabota,@devs_it")
+    monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-default")
 
 
 def write_config(tmp_path: Path, body: str) -> Path:
@@ -38,6 +41,14 @@ backfill_posts: 10
 """
 
 
+def clear_filter_env(monkeypatch):
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(GROQ_API_KEY_1_ENV, raising=False)
+    monkeypatch.delenv(FILTER_BASE_URL_ENV, raising=False)
+    monkeypatch.delenv(FILTER_MODEL_ENV, raising=False)
+    monkeypatch.delenv(FILTER_TAG_MODEL_ENV, raising=False)
+
+
 def test_loads_valid_config_and_resolves_database_path(tmp_path, monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
     config = load_config(write_config(tmp_path, BASE_CONFIG))
@@ -50,6 +61,9 @@ def test_loads_valid_config_and_resolves_database_path(tmp_path, monkeypatch):
     assert config.initial_mode == "new_only"
     assert config.backfill_posts == 10
     assert config.bot_token is None
+    assert config.dedup_mode == "off"
+    assert config.dedup_max_hamming == DEFAULT_DEDUP_MAX_HAMMING
+    assert config.dedup_threshold == DEFAULT_DEDUP_THRESHOLD
 
 
 def test_reads_bot_token_from_env_and_requires_it(tmp_path, monkeypatch):
@@ -118,57 +132,10 @@ def test_sources_env_supports_newlines_and_rejects_invalid_values(
         load_config(write_config(tmp_path, BASE_CONFIG))
 
 
-def clear_filter_env(monkeypatch):
-    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.delenv(GROQ_API_KEY_1_ENV, raising=False)
-    monkeypatch.delenv(FILTER_BASE_URL_ENV, raising=False)
-    monkeypatch.delenv(FILTER_MODEL_ENV, raising=False)
-    monkeypatch.delenv(FILTER_TAG_MODEL_ENV, raising=False)
-
-
-def test_filter_mode_defaults_to_off_without_api_key(tmp_path, monkeypatch):
+def test_requires_classifier_api_key_or_provider(tmp_path, monkeypatch):
     clear_filter_env(monkeypatch)
-    config = load_config(write_config(tmp_path, BASE_CONFIG))
-
-    assert config.filter_mode == "off"
-    assert config.groq_api_key_1 is None
-    assert config.filter_base_url == DEFAULT_FILTER_BASE_URL
-    assert config.filter_model == DEFAULT_FILTER_MODEL
-
-
-@pytest.mark.parametrize("mode", ["off", "shadow", "enforce"])
-def test_accepts_valid_filter_mode(tmp_path, monkeypatch, mode):
-    clear_filter_env(monkeypatch)
-    if mode != "off":
-        monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-secret")
-    body = BASE_CONFIG + f'filter_mode: "{mode}"\n'
-    config = load_config(write_config(tmp_path, body))
-
-    assert config.filter_mode == mode
-
-
-def test_unquoted_yaml_off_is_accepted_as_filter_mode(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
-    body = BASE_CONFIG + "filter_mode: off\n"
-    config = load_config(write_config(tmp_path, body))
-
-    assert config.filter_mode == "off"
-
-
-def test_rejects_invalid_filter_mode(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
-    body = BASE_CONFIG + "filter_mode: dry\n"
-    with pytest.raises(ConfigError, match="filter_mode"):
-        load_config(write_config(tmp_path, body))
-
-
-@pytest.mark.parametrize("mode", ["shadow", "enforce"])
-def test_filter_mode_requires_api_key_from_env(tmp_path, monkeypatch, mode):
-    clear_filter_env(monkeypatch)
-    body = BASE_CONFIG + f'filter_mode: "{mode}"\n'
-
     with pytest.raises(ConfigError, match=GROQ_API_KEY_1_ENV):
-        load_config(write_config(tmp_path, body))
+        load_config(write_config(tmp_path, BASE_CONFIG))
 
 
 def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
@@ -176,10 +143,8 @@ def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
     monkeypatch.setenv(GROQ_API_KEY_1_ENV, " gsk-secret ")
     monkeypatch.setenv(FILTER_BASE_URL_ENV, " http://localhost:11434/v1 ")
     monkeypatch.setenv(FILTER_MODEL_ENV, " qwen2.5:7b ")
-    body = BASE_CONFIG + 'filter_mode: "shadow"\n'
-    config = load_config(write_config(tmp_path, body))
+    config = load_config(write_config(tmp_path, BASE_CONFIG))
 
-    assert config.filter_mode == "shadow"
     assert config.groq_api_key_1 == "gsk-secret"
     assert config.filter_base_url == "http://localhost:11434/v1"
     assert config.filter_model == "qwen2.5:7b"
@@ -188,45 +153,32 @@ def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
 
 
 def test_reads_tag_settings_and_normalizes_target_tags(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
-    monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-secret")
     monkeypatch.setenv(FILTER_TAG_MODEL_ENV, " llama-3.1-8b-instant ")
     body = BASE_CONFIG + """
-filter_mode: "shadow"
-tag_mode: "shadow"
 target_tags: ["Python", "dev-ops", "tech support", "python3"]
 tag_threshold: 0.75
 """
     config = load_config(write_config(tmp_path, body))
 
-    assert config.tag_mode == "shadow"
     assert config.target_tags == ("python", "devops", "support")
     assert config.tag_threshold == 0.75
     assert config.filter_tag_model == "llama-3.1-8b-instant"
 
 
-def test_tag_settings_default_to_off(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
+def test_tag_settings_default_to_empty_target_tags(tmp_path):
     config = load_config(write_config(tmp_path, BASE_CONFIG))
 
-    assert config.tag_mode == "off"
     assert config.target_tags == ()
     assert config.tag_threshold == DEFAULT_TAG_THRESHOLD
 
+    config = load_config(
+        write_config(tmp_path, BASE_CONFIG + "target_tags: []\n")
+    )
+    assert config.target_tags == ()
 
-def test_rejects_invalid_tag_mode_and_threshold(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
-    body = BASE_CONFIG + """
-filter_mode: "shadow"
-tag_mode: "dry"
-target_tags: ["python"]
-"""
-    with pytest.raises(ConfigError, match="tag_mode"):
-        load_config(write_config(tmp_path, body))
 
+def test_rejects_invalid_tag_threshold(tmp_path):
     body = BASE_CONFIG + """
-filter_mode: "shadow"
-tag_mode: "shadow"
 target_tags: ["python"]
 tag_threshold: 1.5
 """
@@ -234,28 +186,47 @@ tag_threshold: 1.5
         load_config(write_config(tmp_path, body))
 
 
-def test_tag_mode_requires_filter_mode_and_target_tags(tmp_path, monkeypatch):
-    clear_filter_env(monkeypatch)
+def test_reads_dedup_settings(tmp_path):
     body = BASE_CONFIG + """
-tag_mode: "shadow"
-target_tags: ["python"]
+dedup_mode: "shadow"
+dedup_max_hamming: 12
+dedup_threshold: 0.90
 """
-    with pytest.raises(ConfigError, match="filter_mode"):
-        load_config(write_config(tmp_path, body))
+    config = load_config(write_config(tmp_path, body))
 
-    monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-secret")
-    body = BASE_CONFIG + """
-filter_mode: "shadow"
-tag_mode: "shadow"
-target_tags: []
-"""
-    with pytest.raises(ConfigError, match="target_tags"):
-        load_config(write_config(tmp_path, body))
+    assert config.dedup_mode == "shadow"
+    assert config.dedup_max_hamming == 12
+    assert config.dedup_threshold == 0.9
+
+
+def test_dedup_defaults_to_off_and_rejects_invalid_values(tmp_path):
+    config = load_config(write_config(tmp_path, BASE_CONFIG))
+    assert config.dedup_mode == "off"
+    assert config.dedup_max_hamming == DEFAULT_DEDUP_MAX_HAMMING
+    assert config.dedup_threshold == DEFAULT_DEDUP_THRESHOLD
+
+    with pytest.raises(ConfigError, match="dedup_mode"):
+        load_config(
+            write_config(tmp_path, BASE_CONFIG + 'dedup_mode: "maybe"\n')
+        )
+
+    with pytest.raises(ConfigError, match="dedup_max_hamming"):
+        load_config(
+            write_config(tmp_path, BASE_CONFIG + "dedup_max_hamming: 129\n")
+        )
+
+    with pytest.raises(ConfigError, match="dedup_max_hamming"):
+        load_config(
+            write_config(tmp_path, BASE_CONFIG + "dedup_max_hamming: -1\n")
+        )
+
+    with pytest.raises(ConfigError, match="dedup_threshold"):
+        load_config(
+            write_config(tmp_path, BASE_CONFIG + "dedup_threshold: 1.5\n")
+        )
 
 
 CLASSIFIER_CONFIG = BASE_CONFIG + """
-filter_mode: "enforce"
-tag_mode: "enforce"
 target_tags: ["python"]
 classifier:
   providers:
@@ -314,7 +285,6 @@ def test_classifier_tags_defaults_to_classify_routes(tmp_path, monkeypatch):
     clear_all_classifier_env(monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
     body = BASE_CONFIG + """
-filter_mode: "enforce"
 classifier:
   providers:
     gemini:
@@ -344,12 +314,11 @@ def test_rejects_unknown_classifier_provider_and_invalid_structure(
     with pytest.raises(ConfigError, match="unknown provider"):
         load_config(write_config(tmp_path, body))
 
-    body = BASE_CONFIG + "filter_mode: enforce\nclassifier: []\n"
+    body = BASE_CONFIG + "classifier: []\n"
     with pytest.raises(ConfigError, match="classifier must be a mapping"):
         load_config(write_config(tmp_path, body))
 
     body = BASE_CONFIG + """
-filter_mode: enforce
 classifier:
   providers:
     gemini:
@@ -359,3 +328,13 @@ classifier:
 """
     with pytest.raises(ConfigError, match="non-empty list"):
         load_config(write_config(tmp_path, body))
+
+
+def test_removed_mode_keys_are_not_part_of_config(tmp_path):
+    body = BASE_CONFIG + """
+filter_mode: "shadow"
+tag_mode: "shadow"
+"""
+    config = load_config(write_config(tmp_path, body))
+    assert not hasattr(config, "filter_mode")
+    assert not hasattr(config, "tag_mode")

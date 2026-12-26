@@ -172,17 +172,20 @@ CREATE TABLE source_state (
 CREATE TABLE published_posts (
   source TEXT NOT NULL,
   source_message_id INTEGER NOT NULL,
-  content_hash TEXT NOT NULL,
   status TEXT NOT NULL,              -- sent | skipped | failed
   target_message_id INTEGER,
   error TEXT,
+  filter_category TEXT,
+  tags TEXT,
   created_at TEXT NOT NULL,
   published_at TEXT,
+  simhash TEXT,                      -- 128-bit SimHash, 32 hex chars (vacancies only)
+  text_length INTEGER,               -- length of normalized informational text
   PRIMARY KEY (source, source_message_id)
 );
 ```
 
-Уникальный ключ `(source, source_message_id)` не даёт опубликовать один пост дважды при перезапуске. `content_hash` пригодится для дедупликации и отладки.
+Уникальный ключ `(source, source_message_id)` не даёт опубликовать один пост дважды при перезапуске. `simhash` и `text_length` используются для дедупликации вакансий; у не-вакансий и неуспешных строк они `NULL`.
 
 ### F9. Запуск и наблюдаемость
 

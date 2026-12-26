@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+import asyncio
 
 import pytest
 
@@ -9,7 +10,16 @@ import sieve_jobs.cli as cli_module
 from sieve_jobs.cli import main
 from sieve_jobs.config import BOT_TOKEN_ENV, GROQ_API_KEY_1_ENV, SOURCES_ENV, load_config
 from sieve_jobs.fetcher import FetchError
-from sieve_jobs.filtering import ClassificationResult, RouterClassifier
+from sieve_jobs.db import (
+    connect_db,
+    init_db,
+    upsert_published_post,
+)
+from sieve_jobs.filtering import (
+    ClassificationResult,
+    RouterClassifier,
+    TagClassificationResult,
+)
 from sieve_jobs.models import ChannelMessage, MessageKind
 
 
@@ -65,9 +75,22 @@ class StubSender:
         return 1000 + len(self.calls)
 
 
+class StubClassifier:
+    async def classify(self, text_html: str) -> ClassificationResult:
+        return ClassificationResult(
+            category="vacancy",
+            confidence=0.95,
+            reason="вакансия",
+        )
+
+    async def classify_tags(self, text_html: str) -> TagClassificationResult:
+        return TagClassificationResult(tags=(), reason="нет тегов")
+
+
 @pytest.fixture(autouse=True)
 def default_sources_env(monkeypatch):
     monkeypatch.setenv(SOURCES_ENV, "pythonrabota,devs_it")
+    monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-default")
 
     async def skip_startup_ip() -> None:
         return None
@@ -335,6 +358,11 @@ def test_once_publishes_planned_posts_with_stub_sender(
         "build_publisher",
         lambda config: sender,
     )
+    monkeypatch.setattr(
+        cli_module,
+        "build_classifier",
+        lambda config: StubClassifier(),
+    )
 
     code = main(["--config", str(config_path), "once"])
 
@@ -356,8 +384,7 @@ def test_dry_run_shows_posts_that_would_be_filtered(
     config_path = write_config(tmp_path)
     config_path.write_text(
         config_path.read_text(encoding="utf-8")
-        .replace("initial_mode: new_only", "initial_mode: backfill")
-        + 'filter_mode: "enforce"\n',
+        .replace("initial_mode: new_only", "initial_mode: backfill"),
         encoding="utf-8",
     )
 
@@ -438,7 +465,6 @@ def test_build_classifier_creates_router_from_classifier_config(
         """
 target_channel: "@my_aggregator"
 database_path: "data/test.sqlite3"
-filter_mode: "shadow"
 classifier:
   providers:
     gemini:
@@ -459,3 +485,97 @@ classifier:
     classifier = cli_module.build_classifier(config)
 
     assert isinstance(classifier, RouterClassifier)
+
+
+def test_dedup_backfill_command_updates_vacancies(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
+    text = (
+        "<b>Python backend developer wanted for remote team. "
+        "Stack: Django, PostgreSQL, Docker and Linux.</b>"
+    )
+    config_path = write_config(tmp_path)
+    db_path = tmp_path / "data" / "test.sqlite3"
+
+    async def seed() -> None:
+        connection = await connect_db(db_path)
+        try:
+            await init_db(connection)
+            await upsert_published_post(
+                connection,
+                source="pythonrabota",
+                source_message_id=1,
+                status="sent",
+                filter_category="vacancy",
+            )
+            await upsert_published_post(
+                connection,
+                source="pythonrabota",
+                source_message_id=2,
+                status="sent",
+                filter_category="ad",
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(seed())
+    monkeypatch.setattr(
+        cli_module,
+        "build_reader",
+        lambda config: StubReader(
+            {
+                "pythonrabota": [
+                    ChannelMessage(
+                        source="pythonrabota",
+                        message_id=1,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html=text,
+                    ),
+                    ChannelMessage(
+                        source="pythonrabota",
+                        message_id=2,
+                        kind=MessageKind.POST,
+                        published_at=None,
+                        text_html=text,
+                    ),
+                ]
+            }
+        ),
+    )
+
+    code = main(["--config", str(config_path), "dedup-backfill"])
+
+    assert code == 0
+    assert (
+        "dedup backfill: updated=1 skipped=0 missing=0"
+        in capsys.readouterr().out
+    )
+
+    async def read_rows() -> dict[int, tuple[str | None, int | None]]:
+        connection = await connect_db(db_path)
+        try:
+            rows = await connection.fetchall(
+                """
+                SELECT source_message_id, simhash, text_length
+                FROM published_posts
+                ORDER BY source_message_id
+                """
+            )
+            return {
+                row["source_message_id"]: (
+                    row["simhash"],
+                    row["text_length"],
+                )
+                for row in rows
+            }
+        finally:
+            await connection.close()
+
+    rows = asyncio.run(read_rows())
+    assert len(rows[1][0]) == 32
+    assert rows[1][1] > 0
+    assert rows[2] == (None, None)

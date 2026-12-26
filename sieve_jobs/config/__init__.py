@@ -4,6 +4,8 @@ from .loader import load_config
 from .models import Config, ConfigError, ClassifierBackendConfig, SourceConfig
 from .values import (
     BOT_TOKEN_ENV,
+    DEFAULT_DEDUP_MAX_HAMMING,
+    DEFAULT_DEDUP_THRESHOLD,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
     DEFAULT_TAG_THRESHOLD,
@@ -14,9 +16,8 @@ from .values import (
     SOURCES_ENV,
     TAG_ALIASES,
     USERNAME_CHARS,
-    VALID_FILTER_MODES,
+    VALID_DEDUP_MODES,
     VALID_INITIAL_MODES,
-    VALID_TAG_MODES,
     is_valid_username,
     normalize_tag,
 )

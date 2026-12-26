@@ -11,22 +11,17 @@ from typing import Any, TypeVar
 
 import aiosqlite
 
+from .dedup.models import FingerprintRecord
+
 VALID_POST_STATUSES = frozenset({"sent", "skipped", "failed"})
 VALID_FILTER_CATEGORIES = frozenset(
     {"vacancy", "resume", "ad", "commercial_offer", "other"}
 )
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS source_state (
-    source TEXT PRIMARY KEY,
-    last_seen_id INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
-);
-
+PUBLISHED_POSTS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS published_posts (
     source TEXT NOT NULL,
     source_message_id INTEGER NOT NULL,
-    content_hash TEXT NOT NULL,
     status TEXT NOT NULL,
     target_message_id INTEGER,
     error TEXT,
@@ -34,9 +29,19 @@ CREATE TABLE IF NOT EXISTS published_posts (
     tags TEXT,
     created_at TEXT NOT NULL,
     published_at TEXT,
+    simhash TEXT,
+    text_length INTEGER,
     PRIMARY KEY (source, source_message_id)
 );
 """
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS source_state (
+    source TEXT PRIMARY KEY,
+    last_seen_id INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+""" + PUBLISHED_POSTS_SCHEMA
 
 _F = TypeVar("_F", bound=Callable[..., Any])
 
@@ -163,6 +168,55 @@ async def connect_db(path: str | Path) -> Database:
     return Database(connection)
 
 
+async def _drop_content_hash_column(connection: Database | Transaction) -> None:
+    try:
+        await connection.execute(
+            "ALTER TABLE published_posts DROP COLUMN content_hash"
+        )
+    except sqlite3.OperationalError:
+        await _recreate_published_posts_without_content_hash(connection)
+
+
+async def _recreate_published_posts_without_content_hash(
+    connection: Database | Transaction,
+) -> None:
+    await connection.execute(
+        "ALTER TABLE published_posts RENAME TO published_posts_legacy"
+    )
+    await connection.execute(PUBLISHED_POSTS_SCHEMA)
+    await connection.execute(
+        """
+        INSERT INTO published_posts (
+            source,
+            source_message_id,
+            status,
+            target_message_id,
+            error,
+            filter_category,
+            tags,
+            created_at,
+            published_at,
+            simhash,
+            text_length
+        )
+        SELECT
+            source,
+            source_message_id,
+            status,
+            target_message_id,
+            error,
+            filter_category,
+            tags,
+            created_at,
+            published_at,
+            simhash,
+            text_length
+        FROM published_posts_legacy
+        """
+    )
+    await connection.execute("DROP TABLE published_posts_legacy")
+
+
 async def _migrate_published_posts(connection: Database | Transaction) -> None:
     rows = await connection.fetchall("PRAGMA table_info(published_posts)")
     columns = {row["name"] for row in rows}
@@ -174,6 +228,19 @@ async def _migrate_published_posts(connection: Database | Transaction) -> None:
 
     if "tags" not in columns:
         await connection.execute("ALTER TABLE published_posts ADD COLUMN tags TEXT")
+
+    if "simhash" not in columns:
+        await connection.execute(
+            "ALTER TABLE published_posts ADD COLUMN simhash TEXT"
+        )
+
+    if "text_length" not in columns:
+        await connection.execute(
+            "ALTER TABLE published_posts ADD COLUMN text_length INTEGER"
+        )
+
+    if "content_hash" in columns:
+        await _drop_content_hash_column(connection)
 
 
 async def init_db(connection: Database) -> None:
@@ -260,7 +327,6 @@ async def upsert_published_post(
     *,
     source: str,
     source_message_id: int,
-    content_hash: str,
     status: str,
     target_message_id: int | None = None,
     error: str | None = None,
@@ -268,6 +334,8 @@ async def upsert_published_post(
     tags: str | None = None,
     created_at: str | None = None,
     published_at: str | None = None,
+    simhash: str | None = None,
+    text_length: int | None = None,
 ) -> None:
     _validate_post_fields(status, filter_category)
 
@@ -281,29 +349,30 @@ async def upsert_published_post(
         INSERT INTO published_posts (
             source,
             source_message_id,
-            content_hash,
             status,
             target_message_id,
             error,
             filter_category,
             tags,
             created_at,
-            published_at
+            published_at,
+            simhash,
+            text_length
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source, source_message_id) DO UPDATE SET
-            content_hash = excluded.content_hash,
             status = excluded.status,
             target_message_id = excluded.target_message_id,
             error = excluded.error,
             filter_category = excluded.filter_category,
             tags = excluded.tags,
-            published_at = excluded.published_at
+            published_at = excluded.published_at,
+            simhash = excluded.simhash,
+            text_length = excluded.text_length
         """,
         (
             source,
             source_message_id,
-            content_hash,
             status,
             target_message_id,
             error,
@@ -311,6 +380,8 @@ async def upsert_published_post(
             normalized_tags,
             timestamp,
             published_at,
+            simhash,
+            text_length,
         ),
     )
 
@@ -327,4 +398,62 @@ async def update_source_cursor(
         WHERE source = ?
         """,
         (last_seen_id, utc_now_iso(), source),
+    )
+
+
+async def fetch_post_fingerprints(
+    connection: Database | Transaction,
+) -> list[FingerprintRecord]:
+    rows = await connection.fetchall(
+        """
+        SELECT source, source_message_id, simhash, text_length
+        FROM published_posts
+        WHERE simhash IS NOT NULL
+        """
+    )
+    return [
+        FingerprintRecord(
+            source=str(row["source"]),
+            source_message_id=int(row["source_message_id"]),
+            simhash=str(row["simhash"]),
+            text_length=int(row["text_length"] or 0),
+        )
+        for row in rows
+    ]
+
+
+async def fetch_vacancies_missing_fingerprint(
+    connection: Database | Transaction,
+) -> list[tuple[str, int]]:
+    rows = await connection.fetchall(
+        """
+        SELECT source, source_message_id
+        FROM published_posts
+        WHERE filter_category = 'vacancy'
+          AND status != 'failed'
+          AND (simhash IS NULL OR text_length IS NULL)
+        ORDER BY source, source_message_id
+        """
+    )
+    return [
+        (str(row["source"]), int(row["source_message_id"]))
+        for row in rows
+    ]
+
+
+async def update_post_fingerprint(
+    connection: Database | Transaction,
+    *,
+    source: str,
+    source_message_id: int,
+    simhash: str,
+    text_length: int,
+) -> None:
+    await connection.execute(
+        """
+        UPDATE published_posts
+        SET simhash = ?, text_length = ?
+        WHERE source = ? AND source_message_id = ?
+        """,
+        (simhash, text_length, source, source_message_id),
     )

@@ -61,23 +61,17 @@ def _validate_processing_config(
     config: Config,
     classifier: Classifier | None,
 ) -> None:
-    if config.filter_mode not in ("off", "shadow", "enforce"):
-        raise ValueError(f"invalid filter_mode: {config.filter_mode!r}")
+    if classifier is None:
+        raise ValueError("classifier is required")
 
-    if config.tag_mode not in ("off", "shadow", "enforce"):
-        raise ValueError(f"invalid tag_mode: {config.tag_mode!r}")
+    if config.dedup_mode not in ("off", "shadow", "enforce"):
+        raise ValueError(f"invalid dedup_mode: {config.dedup_mode!r}")
 
-    if config.filter_mode != "off" and classifier is None:
-        raise ValueError("classifier is required when filter_mode is not off")
+    if not 0 <= config.dedup_max_hamming <= 128:
+        raise ValueError("dedup_max_hamming must be between 0 and 128")
 
-    if config.tag_mode != "off" and classifier is None:
-        raise ValueError("classifier is required when tag_mode is not off")
-
-    if config.tag_mode != "off" and config.filter_mode == "off":
-        raise ValueError("tag_mode requires filter_mode shadow or enforce")
-
-    if config.tag_mode != "off" and not config.target_tags:
-        raise ValueError("target_tags must not be empty when tag_mode is not off")
+    if not 0 <= config.dedup_threshold <= 1:
+        raise ValueError("dedup_threshold must be between 0 and 1")
 
 
 async def _run_source_pass(

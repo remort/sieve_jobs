@@ -50,6 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("once", "run one processing pass"),
         ("poll", "poll sources continuously"),
         ("backfill", "publish recent source history"),
+        ("dedup-backfill", "backfill simhash fingerprints for existing vacancies"),
     ):
         subparser = subparsers.add_parser(name, help=help_text)
         _add_runtime_options(subparser, subcommand=True)

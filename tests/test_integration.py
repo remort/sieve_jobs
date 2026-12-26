@@ -15,13 +15,12 @@ from sieve_jobs.db import (
     update_source_cursor,
 )
 from sieve_jobs.fetcher import TelegramWebFetcher
-from sieve_jobs.filtering import ClassificationResult
+from sieve_jobs.filtering import ClassificationResult, TagClassificationResult
 from sieve_jobs.processor import process_pass
 from sieve_jobs.reader import ChannelReader
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BOT_TOKEN = "123456:integration-token"
-SHA256_HEX_CHARS = frozenset("0123456789abcdef")
 
 
 class FakeWebResponse:
@@ -114,7 +113,6 @@ def make_config(
     source: str,
     initial_mode: str,
     backfill_posts: int,
-    filter_mode: str = "off",
     groq_api_key_1: str | None = None,
 ) -> Config:
     return Config(
@@ -126,7 +124,6 @@ def make_config(
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token=BOT_TOKEN,
-        filter_mode=filter_mode,
         groq_api_key_1=groq_api_key_1,
     )
 
@@ -135,10 +132,15 @@ class FakeClassifier:
     def __init__(self, result: ClassificationResult) -> None:
         self.result = result
         self.calls: list[str] = []
+        self.tag_calls: list[str] = []
 
     async def classify(self, text_html: str) -> ClassificationResult:
         self.calls.append(text_html)
         return self.result
+
+    async def classify_tags(self, text_html: str) -> TagClassificationResult:
+        self.tag_calls.append(text_html)
+        return TagClassificationResult(tags=(), reason="нет тегов")
 
 
 def load_fixture(name: str) -> str:
@@ -189,6 +191,10 @@ async def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
         backfill_posts=1,
     )
 
+    classifier = FakeClassifier(
+        ClassificationResult("vacancy", 0.95, "вакансия")
+    )
+
     connection = await connect_db(config.database_path)
     try:
         await init_db(connection)
@@ -197,12 +203,14 @@ async def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
             config=config,
             reader=reader,
             publisher=bot_client,
+            classifier=classifier,  # type: ignore[arg-type]
         )
         second_result = await process_pass(
             connection=connection,
             config=config,
             reader=reader,
             publisher=bot_client,
+            classifier=classifier,  # type: ignore[arg-type]
         )
 
         assert result.ok
@@ -248,16 +256,16 @@ async def test_integration_publishes_runello_post_with_buttons_and_no_duplicate(
         assert await get_source_states(connection) == {source: 1971}
         row = await connection.fetchone(
             """
-            SELECT content_hash, target_message_id
+            SELECT target_message_id, filter_category, simhash, text_length
             FROM published_posts
             WHERE source = ? AND source_message_id = 1971
             """,
             (source,),
         )
-        content_hash = row["content_hash"]
-        assert len(content_hash) == 64
-        assert all(char in SHA256_HEX_CHARS for char in content_hash)
         assert row["target_message_id"] == 7001
+        assert row["filter_category"] == "vacancy"
+        assert len(row["simhash"]) == 32
+        assert row["text_length"] > 0
 
         assert second_result.ok
         assert second_result.published == 0
@@ -329,6 +337,9 @@ async def test_integration_paginates_posts_retries_429_and_skips_service(
             config=config,
             reader=reader,
             publisher=bot_client,
+            classifier=FakeClassifier(  # type: ignore[arg-type]
+                ClassificationResult("vacancy", 0.95, "вакансия")
+            ),
         )
 
         assert result.ok
@@ -405,7 +416,6 @@ async def test_integration_enforce_publishes_vacancy_with_filter_category(
         source=source,
         initial_mode="backfill",
         backfill_posts=1,
-        filter_mode="enforce",
         groq_api_key_1="gsk-test",
     )
 
@@ -474,7 +484,6 @@ async def test_integration_enforce_skips_resume_without_calling_bot_api(
         source=source,
         initial_mode="backfill",
         backfill_posts=1,
-        filter_mode="enforce",
         groq_api_key_1="gsk-test",
     )
 

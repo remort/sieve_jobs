@@ -4,10 +4,11 @@ poll_interval_sec: 120
 request_delay_sec: 1.5
 initial_mode: new_only   # new_only | backfill
 backfill_posts: 20       # used when initial_mode is backfill or command is backfill
-filter_mode: "enforce"       # off | shadow | enforce
-tag_mode: "enforce"          # off | shadow | enforce; requires filter_mode != off
-target_tags: ["python", "devops"]  # OR: at least one tag must match
+target_tags: ["python", "devops"]  # [] or omit to publish all vacancies; OR match
 tag_threshold: 0.8       # minimum tag confidence
+dedup_mode: "off"        # off | shadow | enforce
+dedup_max_hamming: 14    # duplicates if Hamming <= this and similarity >= threshold
+dedup_threshold: 0.89    # similarity = 1 - hamming / 128
 
 # Multi-provider classifier routing. Optional: without this block the bot uses
 # a single OpenAI-compatible endpoint from the FILTER_* variables below.

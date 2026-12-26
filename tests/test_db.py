@@ -6,9 +6,12 @@ import pytest_asyncio
 from sieve_jobs.db import (
     connect_db,
     ensure_sources,
+    fetch_post_fingerprints,
+    fetch_vacancies_missing_fingerprint,
     get_post_status,
     get_source_states,
     init_db,
+    update_post_fingerprint,
     update_source_cursor,
     upsert_published_post,
 )
@@ -57,16 +60,16 @@ async def test_ensure_sources_preserves_existing_cursor(connection):
 async def test_published_posts_primary_key_prevents_duplicates(connection):
     query = """
         INSERT INTO published_posts
-            (source, source_message_id, content_hash, status, created_at)
-        VALUES (?, ?, ?, ?, ?)
+            (source, source_message_id, status, created_at)
+        VALUES (?, ?, ?, ?)
     """
     await connection.execute(
-        query, ("pythonrabota", 2476, "hash", "sent", "2026-12-22T00:00:00+00:00")
+        query, ("pythonrabota", 2476, "sent", "2026-12-22T00:00:00+00:00")
     )
     with pytest.raises(sqlite3.IntegrityError):
         await connection.execute(
             query,
-            ("pythonrabota", 2476, "hash", "sent", "2026-12-22T00:00:00+00:00"),
+            ("pythonrabota", 2476, "sent", "2026-12-22T00:00:00+00:00"),
         )
 
 
@@ -75,7 +78,6 @@ async def test_upsert_published_post_updates_failed_to_sent(connection):
         connection,
         source="pythonrabota",
         source_message_id=10,
-        content_hash="hash-1",
         status="failed",
         error="temporary error",
         created_at="2026-12-22T00:00:00+00:00",
@@ -86,26 +88,29 @@ async def test_upsert_published_post_updates_failed_to_sent(connection):
         connection,
         source="pythonrabota",
         source_message_id=10,
-        content_hash="hash-2",
         status="sent",
         target_message_id=555,
         created_at="2026-12-22T00:01:00+00:00",
         published_at="2026-12-22T00:01:00+00:00",
+        simhash="a" * 32,
+        text_length=123,
     )
 
     assert await get_post_status(connection, "pythonrabota", 10) == "sent"
     row = await connection.fetchone(
         """
-        SELECT content_hash, target_message_id, error, created_at, published_at
+        SELECT target_message_id, error, created_at, published_at,
+               simhash, text_length
         FROM published_posts
         WHERE source = 'pythonrabota' AND source_message_id = 10
         """
     )
-    assert row["content_hash"] == "hash-2"
     assert row["target_message_id"] == 555
     assert row["error"] is None
     assert row["created_at"] == "2026-12-22T00:00:00+00:00"
     assert row["published_at"] == "2026-12-22T00:01:00+00:00"
+    assert row["simhash"] == "a" * 32
+    assert row["text_length"] == 123
     count = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -129,7 +134,6 @@ async def test_upsert_published_post_rejects_unknown_status(connection):
             connection,
             source="pythonrabota",
             source_message_id=1,
-            content_hash="hash",
             status="unknown",
         )
 
@@ -197,12 +201,16 @@ async def test_init_db_migrates_old_published_posts_schema_idempotently(tmp_path
             "PRAGMA table_info(published_posts)"
         )
         columns = [row["name"] for row in column_rows]
+        assert "content_hash" not in columns
         assert columns.count("filter_category") == 1
         assert columns.count("tags") == 1
+        assert columns.count("simhash") == 1
+        assert columns.count("text_length") == 1
         assert await get_source_states(connection) == {"pythonrabota": 2476}
         row = await connection.fetchone(
             """
-            SELECT status, target_message_id, filter_category, tags
+            SELECT status, target_message_id, filter_category, tags,
+                   simhash, text_length
             FROM published_posts
             WHERE source = 'pythonrabota' AND source_message_id = 2476
             """
@@ -211,6 +219,8 @@ async def test_init_db_migrates_old_published_posts_schema_idempotently(tmp_path
         assert row["target_message_id"] == 900
         assert row["filter_category"] is None
         assert row["tags"] is None
+        assert row["simhash"] is None
+        assert row["text_length"] is None
     finally:
         await connection.close()
 
@@ -227,7 +237,6 @@ async def test_upsert_published_post_saves_filter_category_for_all_statuses(
             connection,
             source="pythonrabota",
             source_message_id=message_id,
-            content_hash=f"hash-{message_id}",
             status=status,
             error="reason" if status != "sent" else None,
             filter_category=category,
@@ -245,7 +254,6 @@ async def test_upsert_published_post_saves_filter_category_for_all_statuses(
         connection,
         source="pythonrabota",
         source_message_id=3,
-        content_hash="hash-3",
         status="sent",
         filter_category="vacancy",
     )
@@ -263,7 +271,6 @@ async def test_upsert_published_post_saves_filter_category_for_all_statuses(
             connection,
             source="pythonrabota",
             source_message_id=4,
-            content_hash="hash-4",
             status="sent",
             filter_category="unknown",
         )
@@ -279,7 +286,6 @@ async def test_upsert_published_post_saves_tags_for_all_statuses(connection):
             connection,
             source="pythonrabota",
             source_message_id=message_id,
-            content_hash=f"hash-{message_id}",
             status=status,
             tags=tags,
         )
@@ -296,7 +302,6 @@ async def test_upsert_published_post_saves_tags_for_all_statuses(connection):
         connection,
         source="pythonrabota",
         source_message_id=3,
-        content_hash="hash-3",
         status="sent",
         tags="",
     )
@@ -308,3 +313,64 @@ async def test_upsert_published_post_saves_tags_for_all_statuses(connection):
         """
     )
     assert row["tags"] is None
+
+
+async def test_fingerprint_helpers(connection):
+    await upsert_published_post(
+        connection,
+        source="pythonrabota",
+        source_message_id=1,
+        status="sent",
+        filter_category="vacancy",
+        simhash="1" * 32,
+        text_length=100,
+    )
+    await upsert_published_post(
+        connection,
+        source="pythonrabota",
+        source_message_id=2,
+        status="skipped",
+        filter_category="vacancy",
+        simhash=None,
+        text_length=None,
+    )
+    await upsert_published_post(
+        connection,
+        source="pythonrabota",
+        source_message_id=3,
+        status="failed",
+        filter_category="vacancy",
+        simhash=None,
+        text_length=None,
+    )
+    await upsert_published_post(
+        connection,
+        source="pythonrabota",
+        source_message_id=4,
+        status="sent",
+        filter_category="resume",
+        simhash=None,
+        text_length=None,
+    )
+
+    records = await fetch_post_fingerprints(connection)
+    assert [(item.source_message_id, item.simhash, item.text_length) for item in records] == [
+        (1, "1" * 32, 100)
+    ]
+    assert await fetch_vacancies_missing_fingerprint(connection) == [
+        ("pythonrabota", 2)
+    ]
+
+    await update_post_fingerprint(
+        connection,
+        source="pythonrabota",
+        source_message_id=2,
+        simhash="2" * 32,
+        text_length=200,
+    )
+    assert await fetch_vacancies_missing_fingerprint(connection) == []
+    records = await fetch_post_fingerprints(connection)
+    assert sorted((item.source_message_id, item.simhash) for item in records) == [
+        (1, "1" * 32),
+        (2, "2" * 32),
+    ]

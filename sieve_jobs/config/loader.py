@@ -9,6 +9,8 @@ import yaml
 from .models import Config, ConfigError, ClassifierBackendConfig, SourceConfig
 from .values import (
     BOT_TOKEN_ENV,
+    DEFAULT_DEDUP_MAX_HAMMING,
+    DEFAULT_DEDUP_THRESHOLD,
     DEFAULT_FILTER_BASE_URL,
     DEFAULT_FILTER_MODEL,
     DEFAULT_TAG_THRESHOLD,
@@ -17,9 +19,8 @@ from .values import (
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
     SOURCES_ENV,
-    VALID_FILTER_MODES,
+    VALID_DEDUP_MODES,
     VALID_INITIAL_MODES,
-    VALID_TAG_MODES,
     is_valid_username,
     normalize_tag,
 )
@@ -51,6 +52,13 @@ def _non_negative_int(value: Any, name: str) -> int:
     if value < 0:
         raise ConfigError(f"{name} must not be negative")
     return value
+
+
+def _bounded_int(value: Any, name: str, *, minimum: int, maximum: int) -> int:
+    number = _non_negative_int(value, name)
+    if not minimum <= number <= maximum:
+        raise ConfigError(f"{name} must be between {minimum} and {maximum}")
+    return number
 
 
 def _probability(value: Any, name: str) -> float:
@@ -140,18 +148,6 @@ def _parse_database_path(data: dict[str, Any], config_path: Path) -> Path:
     if not database_path.is_absolute():
         database_path = config_path.parent / database_path
     return database_path.resolve()
-
-
-def _validate_tag_config(
-    *,
-    filter_mode: str,
-    tag_mode: str,
-    target_tags: tuple[str, ...],
-) -> None:
-    if tag_mode != "off" and filter_mode == "off":
-        raise ConfigError("tag_mode requires filter_mode to be shadow or enforce")
-    if tag_mode != "off" and not target_tags:
-        raise ConfigError("target_tags must not be empty when tag_mode is not off")
 
 
 def _env_value(name: str) -> str | None:
@@ -329,18 +325,22 @@ def _build_config(
         data.get("backfill_posts", 50), "backfill_posts"
     )
 
-    filter_mode = _parse_mode(
-        data, key="filter_mode", default="off", valid_values=VALID_FILTER_MODES
-    )
-    tag_mode = _parse_mode(
-        data, key="tag_mode", default="off", valid_values=VALID_TAG_MODES
-    )
     target_tags = _parse_target_tags(data.get("target_tags", []))
     tag_threshold = _probability(
         data.get("tag_threshold", DEFAULT_TAG_THRESHOLD), "tag_threshold"
     )
-    _validate_tag_config(
-        filter_mode=filter_mode, tag_mode=tag_mode, target_tags=target_tags
+    dedup_mode = _parse_mode(
+        data, key="dedup_mode", default="off", valid_values=VALID_DEDUP_MODES
+    )
+    dedup_max_hamming = _bounded_int(
+        data.get("dedup_max_hamming", DEFAULT_DEDUP_MAX_HAMMING),
+        "dedup_max_hamming",
+        minimum=0,
+        maximum=128,
+    )
+    dedup_threshold = _probability(
+        data.get("dedup_threshold", DEFAULT_DEDUP_THRESHOLD),
+        "dedup_threshold",
     )
 
     classifier_classify, classifier_tags = _parse_classifier_config(data)
@@ -349,9 +349,7 @@ def _build_config(
     if classifier_classify:
         groq_api_key_1 = _env_value(GROQ_API_KEY_1_ENV)
     else:
-        groq_api_key_1 = _required_env(
-            GROQ_API_KEY_1_ENV, required=filter_mode != "off"
-        )
+        groq_api_key_1 = _required_env(GROQ_API_KEY_1_ENV, required=True)
     filter_base_url = _env_value(FILTER_BASE_URL_ENV) or DEFAULT_FILTER_BASE_URL
     filter_model = _env_value(FILTER_MODEL_ENV) or DEFAULT_FILTER_MODEL
     filter_tag_model = _env_value(FILTER_TAG_MODEL_ENV)
@@ -365,14 +363,15 @@ def _build_config(
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
         bot_token=bot_token,
-        filter_mode=filter_mode,
         groq_api_key_1=groq_api_key_1,
         filter_base_url=filter_base_url,
         filter_model=filter_model,
         filter_tag_model=filter_tag_model,
-        tag_mode=tag_mode,
         target_tags=target_tags,
         tag_threshold=tag_threshold,
+        dedup_mode=dedup_mode,
+        dedup_max_hamming=dedup_max_hamming,
+        dedup_threshold=dedup_threshold,
         classifier_classify=classifier_classify,
         classifier_tags=classifier_tags,
     )
