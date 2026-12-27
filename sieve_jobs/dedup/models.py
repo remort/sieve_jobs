@@ -11,16 +11,14 @@ class DedupFingerprint:
 
 @dataclass(frozen=True, slots=True)
 class FingerprintRecord:
-    source: str
-    source_message_id: int
+    post_key: str
     simhash: str
     text_length: int
 
 
 @dataclass(frozen=True, slots=True)
 class DuplicateMatch:
-    source: str
-    source_message_id: int
+    post_key: str
     text_length: int
     hamming: int
     similarity: float

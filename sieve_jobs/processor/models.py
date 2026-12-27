@@ -5,15 +5,15 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True)
 class PlannedPost:
-    source: str
-    message_id: int
+    channel_id: str
+    channel_message_id: int
     preview: str
 
 
 @dataclass(frozen=True, slots=True)
 class FilteredPost:
-    source: str
-    message_id: int
+    channel_id: str
+    channel_message_id: int
     category: str
     confidence: float
     reason: str
@@ -21,8 +21,8 @@ class FilteredPost:
 
 
 @dataclass(slots=True)
-class SourceResult:
-    source: str
+class ChannelResult:
+    channel_id: str
     published: int = 0
     planned: int = 0
     skipped: int = 0
@@ -40,29 +40,29 @@ class SourceResult:
 
 @dataclass(frozen=True, slots=True)
 class PassResult:
-    source_results: tuple[SourceResult, ...]
+    channel_results: tuple[ChannelResult, ...]
     dry_run: bool = False
 
     @property
     def ok(self) -> bool:
-        return all(result.ok for result in self.source_results)
+        return all(result.ok for result in self.channel_results)
 
     @property
     def published(self) -> int:
-        return sum(result.published for result in self.source_results)
+        return sum(result.published for result in self.channel_results)
 
     @property
     def planned(self) -> int:
-        return sum(result.planned for result in self.source_results)
+        return sum(result.planned for result in self.channel_results)
 
     @property
     def skipped(self) -> int:
-        return sum(result.skipped for result in self.source_results)
+        return sum(result.skipped for result in self.channel_results)
 
     @property
     def failed(self) -> int:
-        return sum(result.failed for result in self.source_results)
+        return sum(result.failed for result in self.channel_results)
 
     @property
     def filtered(self) -> int:
-        return sum(result.filtered for result in self.source_results)
+        return sum(result.filtered for result in self.channel_results)

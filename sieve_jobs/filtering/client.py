@@ -8,23 +8,23 @@ from typing import Any
 
 import httpx
 
-from ..config import DEFAULT_FILTER_BASE_URL, DEFAULT_FILTER_MODEL
-from .constants import (
+from sieve_jobs.config import DEFAULT_FILTER_BASE_URL, DEFAULT_FILTER_MODEL
+from sieve_jobs.filtering.constants import (
+    CLASSIFY_SYSTEM_PROMPT,
     DEFAULT_MAX_RETRIES,
     DEFAULT_RETRY_DELAY_SEC,
     DEFAULT_TIMEOUT_SEC,
     RETRYABLE_STATUSES,
-    SYSTEM_PROMPT,
-    TAG_SYSTEM_PROMPT,
+    build_tag_system_prompt,
 )
-from .models import (
+from sieve_jobs.filtering.models import (
     ClassificationError,
     ClassificationResult,
     TagClassificationResult,
     clean_post_text,
 )
-from .parsing import parse_model_content, parse_tags_content
-from .rate_limit import NoopRateLimiter, RateLimiter, get_global_rate_limiter
+from sieve_jobs.filtering.parsing import parse_model_content, parse_tags_content
+from sieve_jobs.filtering.rate_limit import NoopRateLimiter, RateLimiter, get_global_rate_limiter
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,8 @@ class OpenAICompatibleClassifier:
         self,
         api_key: str,
         *,
+        tags: tuple[str, ...],
+        tag_aliases: Mapping[str, str],
         base_url: str = DEFAULT_FILTER_BASE_URL,
         model: str = DEFAULT_FILTER_MODEL,
         tag_model: str | None = None,
@@ -167,6 +169,9 @@ class OpenAICompatibleClassifier:
         self._base_url = normalized_base_url
         self._model = normalized_model
         self._tag_model = normalized_tag_model
+        self._tag_names = tuple(tags)
+        self._tag_aliases = dict(tag_aliases)
+        self._tag_system_prompt = build_tag_system_prompt(tags)
         self._provider = normalized_provider
         self._timeout = timeout
         self._max_retries = max_retries
@@ -196,13 +201,19 @@ class OpenAICompatibleClassifier:
 
     async def classify(self, text_html: str) -> ClassificationResult:
         post_text = _prepare_text(text_html)
-        content = await self.complete(SYSTEM_PROMPT, self._model, post_text)
+        content = await self.complete(CLASSIFY_SYSTEM_PROMPT, self._model, post_text)
         return parse_model_content(content)
 
     async def classify_tags(self, text_html: str) -> TagClassificationResult:
         post_text = _prepare_text(text_html)
-        content = await self.complete(TAG_SYSTEM_PROMPT, self._tag_model, post_text)
-        return parse_tags_content(content)
+        content = await self.complete(
+            self._tag_system_prompt, self._tag_model, post_text
+        )
+        return parse_tags_content(
+            content,
+            tags=self._tag_names,
+            aliases=self._tag_aliases,
+        )
 
     async def complete(
         self, system_prompt: str, model: str, post_text: str

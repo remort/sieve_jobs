@@ -5,8 +5,8 @@ import asyncio
 import logging
 import sqlite3
 
-from ..bot_api import TelegramBotClient
-from ..config import (
+from sieve_jobs.telegram import TelegramBotClient
+from sieve_jobs.config import (
     BOT_TOKEN_ENV,
     GROQ_API_KEY_1_ENV,
     ClassifierBackendConfig,
@@ -14,23 +14,25 @@ from ..config import (
     ConfigError,
     load_config,
 )
-from ..db import Database, connect_db, init_db
-from ..dedup.backfill import run_dedup_backfill
-from ..fetcher import FetchError, TelegramWebFetcher
-from ..filtering import (
+from sieve_jobs.database import Database, open_db
+from sieve_jobs.dedup.backfill import run_dedup_backfill
+from sieve_jobs.filtering import (
     Classifier,
     GroqClassifier,
     NoopRateLimiter,
     OpenAICompatibleClassifier,
     RouterClassifier,
 )
-from ..health_server import start_health_server, stop_health_server
-from ..logging_config import configure_logging
-from ..processor import PassResult, process_pass, run_poll
-from ..reader import ChannelReader
-from ..startup_ip import report_public_ip
-from .parser import build_parser
-from .render import render_result
+from sieve_jobs.health_server import open_health_server
+from sieve_jobs.logging_config import configure_logging
+from sieve_jobs import personal
+from sieve_jobs.processor import PassResult, process_pass, run_poll
+from sieve_jobs.publication.fetcher import FetchError, TelegramWebFetcher
+from sieve_jobs.publication.reader import ChannelReader
+from sieve_jobs.publication.storage import init_db
+from sieve_jobs.startup_ip import report_public_ip
+from sieve_jobs.cli.parser import build_parser
+from sieve_jobs.cli.render import render_result
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +66,8 @@ def _build_router_classifier(config: Config) -> RouterClassifier:
             if backend is None:
                 backend = OpenAICompatibleClassifier(
                     backend_config.api_key,
+                    tags=config.tags,
+                    tag_aliases=config.tag_aliases,
                     base_url=backend_config.base_url,
                     model=backend_config.model,
                     provider=backend_config.provider,
@@ -92,6 +96,8 @@ def build_classifier(config: Config) -> Classifier:
 
     return GroqClassifier(
         config.groq_api_key_1,
+        tags=config.tags,
+        tag_aliases=config.tag_aliases,
         base_url=config.filter_base_url,
         model=config.filter_model,
         tag_model=config.filter_tag_model,
@@ -111,6 +117,14 @@ async def _run_poll(
     *,
     dry_run: bool,
 ) -> int:
+    personal_tasks: list[asyncio.Task[None]] = []
+    if config.personal_deliveries_enabled and not dry_run and publisher is not None:
+        personal_tasks = personal.start_personal_tasks(
+            connection,
+            publisher,
+            tags=config.tags,
+        )
+
     try:
         await run_poll(
             connection=connection,
@@ -123,6 +137,8 @@ async def _run_poll(
         )
     except KeyboardInterrupt:
         logger.info("polling stopped")
+    finally:
+        await personal.stop_personal_tasks(personal_tasks)
 
     return 0
 
@@ -139,42 +155,53 @@ async def _run(args: argparse.Namespace) -> int:
     if uses_backfill and config.backfill_posts <= 0:
         raise ConfigError("backfill_posts must be greater than zero for backfill")
 
-    connection = await connect_db(config.database_path)
-    health_server: asyncio.Server | None = None
-    try:
+    async with open_db(config.database_path) as connection:
         await init_db(connection)
+        if config.personal_deliveries_enabled:
+            await personal.init_storage(connection)
         reader = build_reader(config)
         if args.command == "dedup-backfill":
             return await _run_dedup_backfill(connection, config, reader)
 
-        health_server = await start_health_server()
-        await report_public_ip()
-        publisher = None if args.dry_run else build_publisher(config)
-        classifier = build_classifier(config)
-
-        if args.command == "poll":
-            return await _run_poll(
-                connection,
-                config,
-                reader,
-                publisher,
-                classifier,
-                dry_run=args.dry_run,
+        async with open_health_server():
+            return await _run_command(
+                args,
+                connection=connection,
+                config=config,
+                reader=reader,
             )
 
-        return await _run_once(
-            connection=connection,
-            config=config,
-            reader=reader,
-            publisher=publisher,
-            classifier=classifier,
+
+async def _run_command(
+    args: argparse.Namespace,
+    *,
+    connection: Database,
+    config: Config,
+    reader: ChannelReader,
+) -> int:
+    await report_public_ip()
+    publisher = None if args.dry_run else build_publisher(config)
+    classifier = build_classifier(config)
+
+    if args.command == "poll":
+        return await _run_poll(
+            connection,
+            config,
+            reader,
+            publisher,
+            classifier,
             dry_run=args.dry_run,
-            force_backfill=args.command == "backfill",
         )
-    finally:
-        if health_server is not None:
-            await stop_health_server(health_server)
-        await connection.close()
+
+    return await _run_once(
+        connection=connection,
+        config=config,
+        reader=reader,
+        publisher=publisher,
+        classifier=classifier,
+        dry_run=args.dry_run,
+        force_backfill=args.command == "backfill",
+    )
 
 
 async def _run_dedup_backfill(
@@ -186,7 +213,9 @@ async def _run_dedup_backfill(
         result = await run_dedup_backfill(
             connection,
             reader,
-            sources=tuple(source.username for source in config.sources),
+            channels=tuple(
+                channel.username for channel in config.channels
+            ),
         )
     except FetchError as exc:
         logger.error("dedup backfill failed: %s", exc)

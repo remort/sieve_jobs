@@ -24,6 +24,28 @@ from sieve_jobs.filtering import (
 
 API_KEY = "gsk-super-secret-key"
 
+TEST_TAGS = (
+    "python",
+    "javascript",
+    "typescript",
+    "go",
+    "php",
+    "backend",
+    "devops",
+    "support",
+    "ml",
+    "other",
+)
+TEST_TAG_ALIASES = {
+    "python3": "python",
+    "js": "javascript",
+    "ts": "typescript",
+    "golang": "go",
+    "techsupport": "support",
+    "tech_support": "support",
+    "ai": "ml",
+}
+
 
 class FakeResponse:
     def __init__(
@@ -86,6 +108,8 @@ def make_classifier(
 
     classifier = GroqClassifier(
         API_KEY,
+        tags=TEST_TAGS,
+        tag_aliases=TEST_TAG_ALIASES,
         base_url="https://api.groq.com/openai/v1/",
         model="openai/gpt-oss-20b",
         tag_model=tag_model,
@@ -455,6 +479,8 @@ async def test_classifier_uses_global_rate_limiter_by_default(monkeypatch) -> No
     )
     classifier = GroqClassifier(
         API_KEY,
+        tags=TEST_TAGS,
+        tag_aliases=TEST_TAG_ALIASES,
         session=session,  # type: ignore[arg-type]
         sleep=lambda seconds: None,  # type: ignore[arg-type]
     )
@@ -506,6 +532,8 @@ def make_router_backend(
 
     backend = OpenAICompatibleClassifier(
         API_KEY,
+        tags=TEST_TAGS,
+        tag_aliases=TEST_TAG_ALIASES,
         base_url=f"https://{provider}.test/v1",
         model=model,
         provider=provider,
@@ -703,3 +731,25 @@ async def test_router_raises_when_all_backends_fail() -> None:
 
     with pytest.raises(ClassificationError, match="HTTP 503"):
         await router.classify("post")
+
+
+async def test_tag_prompt_uses_configured_tags_and_unknown_tag_falls_back_to_other(
+) -> None:
+    classifier, session, _ = make_classifier(
+        [
+            json_response(
+                {
+                    "tags": [{"name": "invented-role", "confidence": 0.9}],
+                    "reason": "вакансия",
+                }
+            )
+        ]
+    )
+
+    result = await classifier.classify_tags("Ищем специалиста")
+
+    system_prompt = session.calls[0]["json"]["messages"][0]["content"]
+    assert "python" in system_prompt
+    assert "javascript" in system_prompt
+    assert "other" in system_prompt
+    assert [tag.name for tag in result.tags] == ["other"]

@@ -9,31 +9,31 @@ from typing import Any
 import pytest
 import pytest_asyncio
 
-from sieve_jobs.bot_api import BotApiError
+from sieve_jobs.telegram import BotApiError
 from sieve_jobs.config import (
     DEFAULT_DEDUP_MAX_HAMMING,
     DEFAULT_DEDUP_THRESHOLD,
     Config,
-    SourceConfig,
+    ChannelConfig,
 )
-from sieve_jobs.db import (
-    connect_db,
-    ensure_sources,
+from sieve_jobs.database import connect_db
+from sieve_jobs.publication.storage import (
+    ensure_channels,
     get_post_status,
-    get_source_states,
+    get_channel_states,
     init_db,
-    update_source_cursor,
+    update_channel_cursor,
     upsert_published_post,
 )
 from sieve_jobs.dedup import build_fingerprint
-from sieve_jobs.fetcher import FetchError
+from sieve_jobs.publication.fetcher import FetchError
 from sieve_jobs.filtering import (
     ClassificationError,
     ClassificationResult,
     Tag,
     TagClassificationResult,
 )
-from sieve_jobs.models import ChannelMessage, MessageKind
+from sieve_jobs.publication.models import ChannelMessage, MessageKind
 from sieve_jobs.processor import PassResult, process_pass, run_poll
 
 
@@ -62,13 +62,13 @@ class FakeReader:
 
         messages = sorted(
             self.channels.get(username, []),
-            key=lambda message: message.message_id,
+            key=lambda message: message.channel_message_id,
         )
         if before is None:
             return messages[-self.page_size :]
 
         older = [
-            message for message in messages if message.message_id < before
+            message for message in messages if message.channel_message_id < before
         ]
         return older[-self.page_size :]
 
@@ -87,7 +87,7 @@ class FakeReader:
             if not messages:
                 break
 
-            min_id = min(message.message_id for message in messages)
+            min_id = min(message.channel_message_id for message in messages)
             if cursor is not None and min_id >= cursor:
                 break
 
@@ -126,20 +126,20 @@ class FakeSender:
 
 
 def make_message(
-    source: str,
-    message_id: int,
+    channel_id: str,
+    channel_message_id: int,
     *,
     text: str | None = None,
     kind: MessageKind = MessageKind.POST,
 ) -> ChannelMessage:
     if kind is MessageKind.POST:
-        text_html = text if text is not None else f"<b>post {message_id}</b>"
+        text_html = text if text is not None else f"<b>post {channel_message_id}</b>"
     else:
         text_html = None
 
     return ChannelMessage(
-        source=source,
-        message_id=message_id,
+        channel_id=channel_id,
+        channel_message_id=channel_message_id,
         kind=kind,
         published_at=None,
         text_html=text_html,
@@ -149,30 +149,30 @@ def make_message(
 def make_config(
     tmp_path: Path,
     *,
-    sources: tuple[str, ...] = ("pythonrabota",),
+    channels: tuple[str, ...] = ("pythonrabota",),
     initial_mode: str = "new_only",
     backfill_posts: int = 2,
     poll_interval_sec: float = 30.0,
     groq_api_key_1: str | None = "gsk-test",
-    target_tags: tuple[str, ...] = (),
+    target_channel_tags: tuple[str, ...] = (),
     tag_threshold: float = 0.8,
-    dedup_mode: str = "off",
     dedup_max_hamming: int = DEFAULT_DEDUP_MAX_HAMMING,
     dedup_threshold: float = DEFAULT_DEDUP_THRESHOLD,
 ) -> Config:
     return Config(
         target_channel="@target",
-        sources=tuple(SourceConfig(username=source) for source in sources),
+        channels=tuple(ChannelConfig(username=channel_id) for channel_id in channels),
         database_path=tmp_path / "test.sqlite3",
         poll_interval_sec=poll_interval_sec,
         request_delay_sec=0.0,
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
+        tags=("python", "devops", "php", "backend", "other"),
+        tag_aliases={},
         bot_token="secret-token",
         groq_api_key_1=groq_api_key_1,
-        target_tags=target_tags,
+        target_channel_tags=target_channel_tags,
         tag_threshold=tag_threshold,
-        dedup_mode=dedup_mode,
         dedup_max_hamming=dedup_max_hamming,
         dedup_threshold=dedup_threshold,
     )
@@ -292,8 +292,8 @@ async def test_new_only_initial_pass_sets_cursor_without_publishing(
 
     assert result.ok
     assert sender.calls == []
-    assert result.source_results[0].initialized_id == 15
-    assert await get_source_states(connection) == {"pythonrabota": 15}
+    assert result.channel_results[0].initialized_id == 15
+    assert await get_channel_states(connection) == {"pythonrabota": 15}
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -338,27 +338,27 @@ async def test_new_only_second_pass_publishes_new_posts_and_skips_service(
     assert second_result.ok
     assert sent_message_ids(sender) == [16]
     assert second_result.published == 1
-    assert await get_source_states(connection) == {"pythonrabota": 18}
-    assert await get_post_status(connection, "pythonrabota", 16) == "sent"
-    assert await get_post_status(connection, "pythonrabota", 18) == "skipped"
+    assert await get_channel_states(connection) == {"pythonrabota": 18}
+    assert await get_post_status(connection, "pythonrabota/16") == "sent"
+    assert await get_post_status(connection, "pythonrabota/18") == "skipped"
 
 
 async def test_normal_poll_fetches_multiple_pages_with_gaps_and_more_than_20_posts(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 5)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 5)
 
     ids = [message_id for message_id in range(1, 46) if message_id != 25]
     messages = [
-        make_message(source, message_id)
+        make_message(channel_id, message_id)
         if message_id != 30
-        else make_message(source, message_id, kind=MessageKind.SERVICE)
+        else make_message(channel_id, message_id, kind=MessageKind.SERVICE)
         for message_id in ids
     ]
-    reader = FakeReader({source: messages}, page_size=10)
+    reader = FakeReader({channel_id: messages}, page_size=10)
     sender = FakeSender()
 
     result = await process_pass(
@@ -376,8 +376,8 @@ async def test_normal_poll_fetches_multiple_pages_with_gaps_and_more_than_20_pos
     assert result.ok
     assert sent_message_ids(sender) == expected_ids
     assert len(sender.calls) == len(expected_ids)
-    assert await get_source_states(connection) == {source: 45}
-    assert await get_post_status(connection, source, 30) == "skipped"
+    assert await get_channel_states(connection) == {channel_id: 45}
+    assert await get_post_status(connection, f"{channel_id}/30") == "skipped"
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts WHERE status = 'sent'"
     )
@@ -388,16 +388,16 @@ async def test_failed_publish_keeps_cursor_and_retries_without_duplicates(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 9)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 9)
 
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 10),
-                make_message(source, 11),
-                make_message(source, 12),
+            channel_id: [
+                make_message(channel_id, 10),
+                make_message(channel_id, 11),
+                make_message(channel_id, 12),
             ]
         }
     )
@@ -414,15 +414,15 @@ async def test_failed_publish_keeps_cursor_and_retries_without_duplicates(
     assert not first_result.ok
     assert first_result.failed == 1
     assert sent_message_ids(sender) == [10]
-    assert await get_source_states(connection) == {source: 9}
-    assert await get_post_status(connection, source, 10) == "failed"
-    assert await get_post_status(connection, source, 11) is None
+    assert await get_channel_states(connection) == {channel_id: 9}
+    assert await get_post_status(connection, f"{channel_id}/10") == "failed"
+    assert await get_post_status(connection, f"{channel_id}/11") is None
     row = await connection.fetchone(
         """
         SELECT error FROM published_posts
-        WHERE source = ? AND source_message_id = 10
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/10",),
     )
     assert row["error"] == "boom"
 
@@ -435,10 +435,10 @@ async def test_failed_publish_keeps_cursor_and_retries_without_duplicates(
 
     assert second_result.ok
     assert sent_message_ids(sender) == [10, 10, 11, 12]
-    assert await get_source_states(connection) == {source: 12}
-    assert await get_post_status(connection, source, 10) == "sent"
-    assert await get_post_status(connection, source, 11) == "sent"
-    assert await get_post_status(connection, source, 12) == "sent"
+    assert await get_channel_states(connection) == {channel_id: 12}
+    assert await get_post_status(connection, f"{channel_id}/10") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/11") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/12") == "sent"
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -450,11 +450,11 @@ async def test_database_failure_rolls_back_post_status_and_cursor_atomically(
     connection,
     monkeypatch,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 9)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 9)
 
-    reader = FakeReader({source: [make_message(source, 10)]})
+    reader = FakeReader({channel_id: [make_message(channel_id, 10)]})
     sender = FakeSender()
 
     async def fail_cursor_update(*args: Any, **kwargs: Any) -> None:
@@ -464,7 +464,7 @@ async def test_database_failure_rolls_back_post_status_and_cursor_atomically(
 
     monkeypatch.setattr(
         cursor_module,
-        "update_source_cursor",
+        "update_channel_cursor",
         fail_cursor_update,
     )
 
@@ -476,10 +476,10 @@ async def test_database_failure_rolls_back_post_status_and_cursor_atomically(
     )
 
     assert not result.ok
-    assert "disk I/O error" in result.source_results[0].error
+    assert "disk I/O error" in result.channel_results[0].error
     assert sent_message_ids(sender) == [10]
-    assert await get_post_status(connection, source, 10) is None
-    assert await get_source_states(connection) == {source: 9}
+    assert await get_post_status(connection, f"{channel_id}/10") is None
+    assert await get_channel_states(connection) == {channel_id: 9}
     assert not connection.in_transaction
 
 
@@ -487,24 +487,22 @@ async def test_already_sent_post_is_not_sent_twice_and_cursor_recovers(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 5)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 5)
     await connection.execute(
         """
         INSERT INTO published_posts (
-            source,
-            source_message_id,
+            post_key,
             status,
             target_message_id,
             created_at,
             published_at
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?)
         """,
         (
-            source,
-            6,
+            f"{channel_id}/6",
             "sent",
             900,
             "2026-12-22T00:00:00+00:00",
@@ -514,9 +512,9 @@ async def test_already_sent_post_is_not_sent_twice_and_cursor_recovers(
 
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 5),
-                make_message(source, 6),
+            channel_id: [
+                make_message(channel_id, 5),
+                make_message(channel_id, 6),
             ]
         }
     )
@@ -532,12 +530,12 @@ async def test_already_sent_post_is_not_sent_twice_and_cursor_recovers(
     assert result.ok
     assert sender.calls == []
     assert result.skipped == 1
-    assert await get_source_states(connection) == {source: 6}
+    assert await get_channel_states(connection) == {channel_id: 6}
 
 
-async def test_source_failure_is_isolated(tmp_path: Path, connection) -> None:
-    await ensure_sources(connection, ["src_a", "src_b"])
-    await update_source_cursor(connection, "src_b", 1)
+async def test_channel_id_failure_is_isolated(tmp_path: Path, connection) -> None:
+    await ensure_channels(connection, ["src_a", "src_b"])
+    await update_channel_cursor(connection, "src_b", 1)
 
     reader = FakeReader(
         {
@@ -552,27 +550,27 @@ async def test_source_failure_is_isolated(tmp_path: Path, connection) -> None:
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, sources=("src_a", "src_b")),
+        config=make_config(tmp_path, channels=("src_a", "src_b")),
         reader=reader,
         publisher=sender,
     )
 
     assert not result.ok
-    results_by_source = {item.source: item for item in result.source_results}
-    assert results_by_source["src_a"].error == "network down"
-    assert results_by_source["src_b"].published == 1
+    results_by_channel = {item.channel_id: item for item in result.channel_results}
+    assert results_by_channel["src_a"].error == "network down"
+    assert results_by_channel["src_b"].published == 1
     assert sent_message_ids(sender) == [2]
-    assert await get_source_states(connection) == {"src_a": 0, "src_b": 2}
+    assert await get_channel_states(connection) == {"src_a": 0, "src_b": 2}
 
 
 async def test_backfill_initial_publishes_last_publishable_posts_and_skips_latest_service(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    messages = [make_message(source, message_id) for message_id in range(1, 6)]
-    messages.append(make_message(source, 6, kind=MessageKind.SERVICE))
-    reader = FakeReader({source: messages})
+    channel_id = "pythonrabota"
+    messages = [make_message(channel_id, message_id) for message_id in range(1, 6)]
+    messages.append(make_message(channel_id, 6, kind=MessageKind.SERVICE))
+    reader = FakeReader({channel_id: messages})
     sender = FakeSender()
 
     result = await process_pass(
@@ -588,22 +586,22 @@ async def test_backfill_initial_publishes_last_publishable_posts_and_skips_lates
 
     assert result.ok
     assert sent_message_ids(sender) == [4, 5]
-    assert await get_source_states(connection) == {source: 6}
-    assert await get_post_status(connection, source, 3) is None
-    assert await get_post_status(connection, source, 4) == "sent"
-    assert await get_post_status(connection, source, 5) == "sent"
-    assert await get_post_status(connection, source, 6) == "skipped"
+    assert await get_channel_states(connection) == {channel_id: 6}
+    assert await get_post_status(connection, f"{channel_id}/3") is None
+    assert await get_post_status(connection, f"{channel_id}/4") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/5") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/6") == "skipped"
 
 
 async def test_forced_backfill_after_new_only_publishes_history_without_cursor_regression(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
+    channel_id = "pythonrabota"
     reader = FakeReader(
         {
-            source: [
-                make_message(source, message_id) for message_id in range(1, 6)
+            channel_id: [
+                make_message(channel_id, message_id) for message_id in range(1, 6)
             ]
         }
     )
@@ -621,7 +619,7 @@ async def test_forced_backfill_after_new_only_publishes_history_without_cursor_r
         publisher=sender,
     )
     assert first_result.ok
-    assert await get_source_states(connection) == {source: 5}
+    assert await get_channel_states(connection) == {channel_id: 5}
 
     second_result = await process_pass(
         connection=connection,
@@ -633,26 +631,26 @@ async def test_forced_backfill_after_new_only_publishes_history_without_cursor_r
 
     assert second_result.ok
     assert sent_message_ids(sender) == [4, 5]
-    assert await get_source_states(connection) == {source: 5}
-    assert await get_post_status(connection, source, 4) == "sent"
-    assert await get_post_status(connection, source, 5) == "sent"
+    assert await get_channel_states(connection) == {channel_id: 5}
+    assert await get_post_status(connection, f"{channel_id}/4") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/5") == "sent"
 
 
 async def test_dry_run_plans_posts_without_writing_or_sending(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
 
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 1),
-                make_message(source, 2),
-                make_message(source, 3, kind=MessageKind.EMPTY),
-                make_message(source, 4),
+            channel_id: [
+                make_message(channel_id, 1),
+                make_message(channel_id, 2),
+                make_message(channel_id, 3, kind=MessageKind.EMPTY),
+                make_message(channel_id, 4),
             ]
         }
     )
@@ -669,11 +667,11 @@ async def test_dry_run_plans_posts_without_writing_or_sending(
     assert result.dry_run
     assert result.planned == 2
     assert result.skipped == 1
-    assert [item.message_id for item in result.source_results[0].planned_posts] == [
+    assert [item.channel_message_id for item in result.channel_results[0].planned_posts] == [
         2,
         4,
     ]
-    assert await get_source_states(connection) == {source: 1}
+    assert await get_channel_states(connection) == {channel_id: 1}
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -684,12 +682,12 @@ async def test_dry_run_initial_new_only_shows_cursor_without_writing(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
+    channel_id = "pythonrabota"
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 100),
-                make_message(source, 105),
+            channel_id: [
+                make_message(channel_id, 100),
+                make_message(channel_id, 105),
             ]
         }
     )
@@ -703,17 +701,17 @@ async def test_dry_run_initial_new_only_shows_cursor_without_writing(
     )
 
     assert result.ok
-    assert result.source_results[0].initialized_id == 105
-    assert await get_source_states(connection) == {source: 0}
+    assert result.channel_results[0].initialized_id == 105
+    assert await get_channel_states(connection) == {channel_id: 0}
 
 
 async def test_run_poll_runs_pass_and_sleeps_for_interval(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
+    channel_id = "pythonrabota"
     reader = FakeReader(
-        {source: [make_message(source, 10), make_message(source, 11)]}
+        {channel_id: [make_message(channel_id, 10), make_message(channel_id, 11)]}
     )
     sender = FakeSender()
     passes: list[PassResult] = []
@@ -740,8 +738,8 @@ async def test_run_poll_runs_pass_and_sleeps_for_interval(
 
     assert len(passes) == 2
     assert all(result.ok for result in passes)
-    assert passes[0].source_results[0].initialized_id == 11
-    assert passes[1].source_results[0].published == 0
+    assert passes[0].channel_results[0].initialized_id == 11
+    assert passes[1].channel_results[0].published == 0
     assert sleeps == [30.0, 30.0]
     assert sender.calls == []
 
@@ -756,9 +754,9 @@ async def test_classification_and_tags_always_run_and_publish_vacancy(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[
@@ -769,7 +767,7 @@ async def test_classification_and_tags_always_run_and_publish_vacancy(
         ],
     )
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender()
 
@@ -792,9 +790,9 @@ async def test_classification_and_tags_always_run_and_publish_vacancy(
         """
         SELECT status, filter_category, tags, simhash, text_length
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["status"] == "sent"
     assert row["filter_category"] == "vacancy"
@@ -803,13 +801,13 @@ async def test_classification_and_tags_always_run_and_publish_vacancy(
     assert row["text_length"] > 0
 
 
-async def test_empty_target_tags_publishes_vacancy_with_unclear_tags(
+async def test_empty_target_channel_tags_publishes_vacancy_with_unclear_tags(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[
@@ -820,7 +818,7 @@ async def test_empty_target_tags_publishes_vacancy_with_unclear_tags(
         ],
     )
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender()
 
@@ -840,21 +838,21 @@ async def test_empty_target_tags_publishes_vacancy_with_unclear_tags(
         """
         SELECT tags, simhash
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["tags"] == "unclear"
     assert len(row["simhash"]) == 32
 
 
-async def test_nonempty_target_tags_filters_vacancy_without_confident_tags(
+async def test_nonempty_target_channel_tags_filters_vacancy_without_confident_tags(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[
@@ -865,7 +863,7 @@ async def test_nonempty_target_tags_filters_vacancy_without_confident_tags(
         ],
     )
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender()
 
@@ -873,7 +871,7 @@ async def test_nonempty_target_tags_filters_vacancy_without_confident_tags(
         connection=connection,
         config=make_config(
             tmp_path,
-            target_tags=("python",),
+            target_channel_tags=("python",),
             tag_threshold=0.8,
         ),
         reader=reader,
@@ -889,14 +887,14 @@ async def test_nonempty_target_tags_filters_vacancy_without_confident_tags(
         """
         SELECT status, filter_category, tags, error, simhash, text_length
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["status"] == "skipped"
     assert row["filter_category"] == "vacancy"
     assert row["tags"] == "unclear"
-    assert row["error"] == "tags not in target_tags: unclear"
+    assert row["error"] == "tags not in target_channel_tags: unclear"
     assert len(row["simhash"]) == 32
     assert row["text_length"] > 0
 
@@ -906,9 +904,9 @@ async def test_filters_confident_non_vacancies_and_publishes_rest(
     connection,
     caplog,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [
             ClassificationResult("resume", 0.92, "автор ищет работу"),
@@ -918,10 +916,10 @@ async def test_filters_confident_non_vacancies_and_publishes_rest(
     )
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2),
-                make_message(source, 3, text=VACANCY_TEXT),
-                make_message(source, 4),
+            channel_id: [
+                make_message(channel_id, 2),
+                make_message(channel_id, 3, text=VACANCY_TEXT),
+                make_message(channel_id, 4),
             ]
         }
     )
@@ -943,10 +941,10 @@ async def test_filters_confident_non_vacancies_and_publishes_rest(
     assert result.published == 2
     assert result.filtered == 1
     assert result.skipped == 1
-    assert await get_source_states(connection) == {source: 4}
+    assert await get_channel_states(connection) == {channel_id: 4}
 
     rows = {
-        row["source_message_id"]: (
+        row["post_key"]: (
             row["status"],
             row["filter_category"],
             row["error"],
@@ -954,18 +952,18 @@ async def test_filters_confident_non_vacancies_and_publishes_rest(
         )
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, status, filter_category, error, simhash
+            SELECT post_key, status, filter_category, error, simhash
             FROM published_posts
             """
         )
     }
-    assert rows[2] == ("skipped", "resume", "автор ищет работу", None)
-    assert rows[3][:3] == ("sent", "vacancy", None)
-    assert len(rows[3][3]) == 32
-    assert rows[4] == ("sent", "ad", None, None)
+    assert rows[f"{channel_id}/2"] == ("skipped", "resume", "автор ищет работу", None)
+    assert rows[f"{channel_id}/3"][:3] == ("sent", "vacancy", None)
+    assert len(rows[f"{channel_id}/3"][3]) == 32
+    assert rows[f"{channel_id}/4"] == ("sent", "ad", None, None)
 
     assert any(
-        "source=pythonrabota id=2" in record.message
+        "channel_id=pythonrabota channel_message_id=2" in record.message
         and "category=resume" in record.message
         and "confidence=0.92" in record.message
         and "result=filtered" in record.message
@@ -973,7 +971,7 @@ async def test_filters_confident_non_vacancies_and_publishes_rest(
         for record in caplog.records
     )
     assert any(
-        "source=pythonrabota id=3" in record.message
+        "channel_id=pythonrabota channel_message_id=3" in record.message
         and "category=vacancy" in record.message
         and "confidence=0.96" in record.message
         and "result=published" in record.message
@@ -985,9 +983,9 @@ async def test_classifier_error_fails_without_advancing_cursor(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [
             ClassificationError("groq unavailable"),
@@ -997,9 +995,9 @@ async def test_classifier_error_fails_without_advancing_cursor(
     )
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text=VACANCY_TEXT),
-                make_message(source, 3),
+            channel_id: [
+                make_message(channel_id, 2, text=VACANCY_TEXT),
+                make_message(channel_id, 3),
             ]
         }
     )
@@ -1018,16 +1016,16 @@ async def test_classifier_error_fails_without_advancing_cursor(
     assert first_result.failed == 1
     assert first_result.published == 0
     assert sender.calls == []
-    assert await get_source_states(connection) == {source: 1}
-    assert await get_post_status(connection, source, 2) == "failed"
-    assert await get_post_status(connection, source, 3) is None
+    assert await get_channel_states(connection) == {channel_id: 1}
+    assert await get_post_status(connection, f"{channel_id}/2") == "failed"
+    assert await get_post_status(connection, f"{channel_id}/3") is None
     row = await connection.fetchone(
         """
         SELECT status, error, filter_category, simhash, text_length
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["status"] == "failed"
     assert row["error"] == "groq unavailable"
@@ -1045,18 +1043,18 @@ async def test_classifier_error_fails_without_advancing_cursor(
 
     assert second_result.ok
     assert sent_message_ids(sender) == [2, 3]
-    assert await get_source_states(connection) == {source: 3}
-    assert await get_post_status(connection, source, 2) == "sent"
-    assert await get_post_status(connection, source, 3) == "sent"
+    assert await get_channel_states(connection) == {channel_id: 3}
+    assert await get_post_status(connection, f"{channel_id}/2") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/3") == "sent"
 
 
 async def test_dry_run_shows_filtered_posts_without_writing_db(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [
             ClassificationResult("resume", 0.91, "резюме соискателя"),
@@ -1065,9 +1063,9 @@ async def test_dry_run_shows_filtered_posts_without_writing_db(
     )
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text="<b>резюме</b>"),
-                make_message(source, 3, text="<b>вакансия</b>"),
+            channel_id: [
+                make_message(channel_id, 2, text="<b>резюме</b>"),
+                make_message(channel_id, 3, text="<b>вакансия</b>"),
             ]
         }
     )
@@ -1086,14 +1084,14 @@ async def test_dry_run_shows_filtered_posts_without_writing_db(
     assert result.planned == 1
     assert result.filtered == 1
     assert result.skipped == 1
-    assert [item.message_id for item in result.source_results[0].planned_posts] == [3]
-    filtered_posts = result.source_results[0].filtered_posts
+    assert [item.channel_message_id for item in result.channel_results[0].planned_posts] == [3]
+    filtered_posts = result.channel_results[0].filtered_posts
     assert len(filtered_posts) == 1
-    assert filtered_posts[0].message_id == 2
+    assert filtered_posts[0].channel_message_id == 2
     assert filtered_posts[0].category == "resume"
     assert filtered_posts[0].confidence == 0.91
     assert filtered_posts[0].reason == "резюме соискателя"
-    assert await get_source_states(connection) == {source: 1}
+    assert await get_channel_states(connection) == {channel_id: 1}
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -1104,9 +1102,9 @@ async def test_tags_classify_only_vacancies_and_are_stored(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [
             ClassificationResult("vacancy", 0.95, "вакансия"),
@@ -1121,9 +1119,9 @@ async def test_tags_classify_only_vacancies_and_are_stored(
     )
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text=VACANCY_TEXT),
-                make_message(source, 3),
+            channel_id: [
+                make_message(channel_id, 2, text=VACANCY_TEXT),
+                make_message(channel_id, 3),
             ]
         }
     )
@@ -1133,7 +1131,7 @@ async def test_tags_classify_only_vacancies_and_are_stored(
         connection=connection,
         config=make_config(
             tmp_path,
-            target_tags=("python", "devops"),
+            target_channel_tags=("python", "devops"),
         ),
         reader=reader,
         publisher=sender,
@@ -1149,25 +1147,25 @@ async def test_tags_classify_only_vacancies_and_are_stored(
     assert result.filtered == 1
 
     rows = {
-        row["source_message_id"]: (row["status"], row["filter_category"], row["tags"])
+        row["post_key"]: (row["status"], row["filter_category"], row["tags"])
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, status, filter_category, tags
+            SELECT post_key, status, filter_category, tags
             FROM published_posts
             """
         )
     }
-    assert rows[2] == ("sent", "vacancy", "python")
-    assert rows[3] == ("skipped", "resume", None)
+    assert rows[f"{channel_id}/2"] == ("sent", "vacancy", "python")
+    assert rows[f"{channel_id}/3"] == ("skipped", "resume", None)
 
 
-async def test_target_tags_match_any_and_skip_other_vacancies(
+async def test_target_channel_tags_match_any_and_skip_other_vacancies(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [
             ClassificationResult("vacancy", 0.95, "вакансия"),
@@ -1191,10 +1189,31 @@ async def test_target_tags_match_any_and_skip_other_vacancies(
     )
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text=VACANCY_TEXT + " php"),
-                make_message(source, 3, text=VACANCY_TEXT + " devops"),
-                make_message(source, 4, text=VACANCY_TEXT + " python"),
+            channel_id: [
+                make_message(
+                    channel_id,
+                    2,
+                    text=(
+                        "<b>PHP backend developer wanted for remote team. "
+                        "Stack: Laravel, MySQL, Docker and Linux.</b>"
+                    ),
+                ),
+                make_message(
+                    channel_id,
+                    3,
+                    text=(
+                        "<b>DevOps engineer wanted for remote team. "
+                        "Stack: Kubernetes, Terraform, AWS and CI/CD.</b>"
+                    ),
+                ),
+                make_message(
+                    channel_id,
+                    4,
+                    text=(
+                        "<b>Python developer wanted for remote team. "
+                        "Stack: FastAPI, PostgreSQL, Docker and Linux.</b>"
+                    ),
+                ),
             ]
         }
     )
@@ -1204,7 +1223,7 @@ async def test_target_tags_match_any_and_skip_other_vacancies(
         connection=connection,
         config=make_config(
             tmp_path,
-            target_tags=("python", "devops"),
+            target_channel_tags=("python", "devops"),
         ),
         reader=reader,
         publisher=sender,
@@ -1216,12 +1235,12 @@ async def test_target_tags_match_any_and_skip_other_vacancies(
     assert result.published == 2
     assert result.filtered == 1
     assert result.skipped == 1
-    assert await get_source_states(connection) == {source: 4}
+    assert await get_channel_states(connection) == {channel_id: 4}
     assert "Теги: devops" in sender.calls[0]["text"]
     assert "Теги: python,php" in sender.calls[1]["text"]
 
     rows = {
-        row["source_message_id"]: (
+        row["post_key"]: (
             row["status"],
             row["filter_category"],
             row["tags"],
@@ -1230,20 +1249,20 @@ async def test_target_tags_match_any_and_skip_other_vacancies(
         )
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, status, filter_category, tags, error, simhash
+            SELECT post_key, status, filter_category, tags, error, simhash
             FROM published_posts
             """
         )
     }
-    assert rows[2][:4] == (
+    assert rows[f"{channel_id}/2"][:4] == (
         "skipped",
         "vacancy",
         "php,backend",
-        "tags not in target_tags: php,backend",
+        "tags not in target_channel_tags: php,backend",
     )
     assert all(len(row[4]) == 32 for row in rows.values())
-    assert rows[3][:4] == ("sent", "vacancy", "devops", None)
-    assert rows[4][:4] == ("sent", "vacancy", "python,php", None)
+    assert rows[f"{channel_id}/3"][:4] == ("sent", "vacancy", "devops", None)
+    assert rows[f"{channel_id}/4"][:4] == ("sent", "vacancy", "python,php", None)
 
 
 async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
@@ -1251,22 +1270,22 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
     connection,
     caplog,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[ClassificationError("tag provider down")],
     )
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender()
 
     with caplog.at_level("INFO", logger="sieve_jobs.processor"):
         result = await process_pass(
             connection=connection,
-            config=make_config(tmp_path, target_tags=("python",)),
+            config=make_config(tmp_path, target_channel_tags=("python",)),
             reader=reader,
             publisher=sender,
             classifier=classifier,  # type: ignore[arg-type]
@@ -1278,21 +1297,21 @@ async def test_tag_classifier_error_publishes_vacancy_with_unknown_tags(
     assert result.failed == 0
     assert sent_message_ids(sender) == [2]
     assert "Теги: unknown" in sender.calls[0]["text"]
-    assert await get_source_states(connection) == {source: 2}
+    assert await get_channel_states(connection) == {channel_id: 2}
     row = await connection.fetchone(
         """
         SELECT status, filter_category, tags, simhash
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["status"] == "sent"
     assert row["filter_category"] == "vacancy"
     assert row["tags"] == "unknown"
     assert len(row["simhash"]) == 32
     assert any(
-        "source=pythonrabota id=2" in record.message
+        "channel_id=pythonrabota channel_message_id=2" in record.message
         and "result=tag_classification_failed" in record.message
         and "tag provider down" in record.message
         for record in caplog.records
@@ -1303,9 +1322,9 @@ async def test_dry_run_tag_filter_shows_tags_without_writing_db(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")],
         tag_outcomes=[
@@ -1315,11 +1334,11 @@ async def test_dry_run_tag_filter_shows_tags_without_writing_db(
             )
         ],
     )
-    reader = FakeReader({source: [make_message(source, 2)]})
+    reader = FakeReader({channel_id: [make_message(channel_id, 2)]})
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, target_tags=("python",)),
+        config=make_config(tmp_path, target_channel_tags=("python",)),
         reader=reader,
         publisher=None,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1330,13 +1349,13 @@ async def test_dry_run_tag_filter_shows_tags_without_writing_db(
     assert result.dry_run
     assert result.filtered == 1
     assert result.skipped == 1
-    filtered_posts = result.source_results[0].filtered_posts
+    filtered_posts = result.channel_results[0].filtered_posts
     assert len(filtered_posts) == 1
-    assert filtered_posts[0].message_id == 2
+    assert filtered_posts[0].channel_message_id == 2
     assert filtered_posts[0].category == "vacancy"
-    assert filtered_posts[0].reason == "tags not in target_tags: php"
+    assert filtered_posts[0].reason == "tags not in target_channel_tags: php"
     assert filtered_posts[0].tags == "php"
-    assert await get_source_states(connection) == {source: 1}
+    assert await get_channel_states(connection) == {channel_id: 1}
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )
@@ -1346,7 +1365,7 @@ async def test_dry_run_tag_filter_shows_tags_without_writing_db(
 async def _seed_vacancy_fingerprint(
     connection,
     *,
-    source: str,
+    channel_id: str,
     message_id: int,
     text: str,
     status: str = "sent",
@@ -1355,8 +1374,7 @@ async def _seed_vacancy_fingerprint(
     assert fingerprint is not None
     await upsert_published_post(
         connection,
-        source=source,
-        source_message_id=message_id,
+        post_key=f"{channel_id}/{message_id}",
         status=status,
         filter_category="vacancy",
         simhash=fingerprint.simhash,
@@ -1368,24 +1386,24 @@ async def test_dedup_enforce_skips_duplicate_before_classifier(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     await _seed_vacancy_fingerprint(
         connection,
-        source="old_source",
+        channel_id="old_channel_id",
         message_id=1,
         text=VACANCY_TEXT,
     )
     classifier = FakeClassifier()
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender()
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, dedup_mode="enforce"),
+        config=make_config(tmp_path),
         reader=reader,
         publisher=sender,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1397,37 +1415,37 @@ async def test_dedup_enforce_skips_duplicate_before_classifier(
     assert sender.calls == []
     assert result.published == 0
     assert result.skipped == 1
-    assert await get_source_states(connection) == {source: 2}
+    assert await get_channel_states(connection) == {channel_id: 2}
     row = await connection.fetchone(
         """
         SELECT status, filter_category, error, simhash, text_length
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     fingerprint = build_fingerprint(VACANCY_TEXT)
     assert fingerprint is not None
     assert row["status"] == "skipped"
     assert row["filter_category"] == "vacancy"
-    assert row["error"] == "duplicate of old_source/1"
+    assert row["error"] == "duplicate of old_channel_id/1"
     assert row["simhash"] == fingerprint.simhash
     assert row["text_length"] == fingerprint.text_length
 
 
-async def test_dedup_enforce_skips_duplicate_within_same_batch(
+async def test_dedup_skips_duplicate_within_same_batch(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier()
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text=VACANCY_TEXT),
-                make_message(source, 3, text=VACANCY_TEXT),
+            channel_id: [
+                make_message(channel_id, 2, text=VACANCY_TEXT),
+                make_message(channel_id, 3, text=VACANCY_TEXT),
             ]
         }
     )
@@ -1435,7 +1453,7 @@ async def test_dedup_enforce_skips_duplicate_within_same_batch(
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, dedup_mode="enforce"),
+        config=make_config(tmp_path),
         reader=reader,
         publisher=sender,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1447,31 +1465,30 @@ async def test_dedup_enforce_skips_duplicate_within_same_batch(
     assert len(classifier.calls) == 1
     assert len(classifier.tag_calls) == 1
     assert sent_message_ids(sender) == [2]
-    assert await get_post_status(connection, source, 2) == "sent"
-    assert await get_post_status(connection, source, 3) == "skipped"
+    assert await get_post_status(connection, f"{channel_id}/2") == "sent"
+    assert await get_post_status(connection, f"{channel_id}/3") == "skipped"
     row = await connection.fetchone(
         """
         SELECT error FROM published_posts
-        WHERE source = ? AND source_message_id = 3
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/3",),
     )
-    assert row["error"] == f"duplicate of {source}/2"
+    assert row["error"] == f"duplicate of {channel_id}/2"
 
 
 async def test_longer_duplicate_becomes_representative(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     fingerprint = build_fingerprint(VACANCY_TEXT)
     assert fingerprint is not None
     await upsert_published_post(
         connection,
-        source="old_source",
-        source_message_id=1,
+        post_key="old_channel_id/1",
         status="sent",
         filter_category="vacancy",
         simhash=fingerprint.simhash,
@@ -1480,9 +1497,9 @@ async def test_longer_duplicate_becomes_representative(
     classifier = FakeClassifier()
     reader = FakeReader(
         {
-            source: [
-                make_message(source, 2, text=VACANCY_TEXT),
-                make_message(source, 3, text=VACANCY_TEXT),
+            channel_id: [
+                make_message(channel_id, 2, text=VACANCY_TEXT),
+                make_message(channel_id, 3, text=VACANCY_TEXT),
             ]
         }
     )
@@ -1490,7 +1507,7 @@ async def test_longer_duplicate_becomes_representative(
 
     result = await process_pass(
         connection=connection,
-        config=make_config(tmp_path, dedup_mode="enforce"),
+        config=make_config(tmp_path),
         reader=reader,
         publisher=sender,
         classifier=classifier,  # type: ignore[arg-type]
@@ -1502,74 +1519,33 @@ async def test_longer_duplicate_becomes_representative(
     assert classifier.calls == []
     assert sender.calls == []
     rows = {
-        row["source_message_id"]: row
+        row["post_key"]: row
         for row in await connection.fetchall(
             """
-            SELECT source_message_id, text_length, error
+            SELECT post_key, text_length, error
             FROM published_posts
-            WHERE source = ?
+            WHERE post_key LIKE ?
             """,
-            (source,),
+            (f"{channel_id}/%",),
         )
     }
-    assert rows[2]["text_length"] == fingerprint.text_length
-    assert rows[2]["error"] == "duplicate of old_source/1"
-    assert rows[3]["error"] == "duplicate of pythonrabota/2"
-
-
-async def test_dedup_shadow_logs_and_publishes_duplicate(
-    tmp_path: Path,
-    connection,
-    caplog,
-) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
-    await _seed_vacancy_fingerprint(
-        connection,
-        source="old_source",
-        message_id=1,
-        text=VACANCY_TEXT,
-    )
-    classifier = FakeClassifier()
-    reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
-    )
-    sender = FakeSender()
-
-    with caplog.at_level("INFO", logger="sieve_jobs.processor"):
-        result = await process_pass(
-            connection=connection,
-            config=make_config(tmp_path, dedup_mode="shadow"),
-            reader=reader,
-            publisher=sender,
-            classifier=classifier,  # type: ignore[arg-type]
-        )
-
-    assert result.ok
-    assert result.published == 1
-    assert len(classifier.calls) == 1
-    assert sent_message_ids(sender) == [2]
-    assert await get_post_status(connection, source, 2) == "sent"
-    assert any(
-        "result=duplicate_detected" in record.message
-        and "duplicate_of=old_source/1" in record.message
-        for record in caplog.records
-    )
+    assert rows[f"{channel_id}/2"]["text_length"] == fingerprint.text_length
+    assert rows[f"{channel_id}/2"]["error"] == "duplicate of old_channel_id/1"
+    assert rows[f"{channel_id}/3"]["error"] == "duplicate of pythonrabota/2"
 
 
 async def test_send_error_does_not_save_simhash(
     tmp_path: Path,
     connection,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     classifier = FakeClassifier(
         [ClassificationResult("vacancy", 0.95, "вакансия")]
     )
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
     sender = FakeSender([BotApiError("send failed")])
 
@@ -1583,14 +1559,14 @@ async def test_send_error_does_not_save_simhash(
 
     assert not result.ok
     assert result.failed == 1
-    assert await get_source_states(connection) == {source: 1}
+    assert await get_channel_states(connection) == {channel_id: 1}
     row = await connection.fetchone(
         """
         SELECT status, filter_category, simhash, text_length
         FROM published_posts
-        WHERE source = ? AND source_message_id = 2
+        WHERE post_key = ?
         """,
-        (source,),
+        (f"{channel_id}/2",),
     )
     assert row["status"] == "failed"
     assert row["filter_category"] == "vacancy"
@@ -1603,24 +1579,24 @@ async def test_dry_run_duplicate_does_not_change_db(
     connection,
     caplog,
 ) -> None:
-    source = "pythonrabota"
-    await ensure_sources(connection, [source])
-    await update_source_cursor(connection, source, 1)
+    channel_id = "pythonrabota"
+    await ensure_channels(connection, [channel_id])
+    await update_channel_cursor(connection, channel_id, 1)
     await _seed_vacancy_fingerprint(
         connection,
-        source="old_source",
+        channel_id="old_channel_id",
         message_id=1,
         text=VACANCY_TEXT,
     )
     classifier = FakeClassifier()
     reader = FakeReader(
-        {source: [make_message(source, 2, text=VACANCY_TEXT)]}
+        {channel_id: [make_message(channel_id, 2, text=VACANCY_TEXT)]}
     )
 
     with caplog.at_level("INFO", logger="sieve_jobs.processor"):
         result = await process_pass(
             connection=connection,
-            config=make_config(tmp_path, dedup_mode="enforce"),
+            config=make_config(tmp_path),
             reader=reader,
             publisher=None,
             classifier=classifier,  # type: ignore[arg-type]
@@ -1631,7 +1607,7 @@ async def test_dry_run_duplicate_does_not_change_db(
     assert result.dry_run
     assert result.skipped == 1
     assert classifier.calls == []
-    assert await get_source_states(connection) == {source: 1}
+    assert await get_channel_states(connection) == {channel_id: 1}
     row = await connection.fetchone(
         "SELECT COUNT(*) AS count FROM published_posts"
     )

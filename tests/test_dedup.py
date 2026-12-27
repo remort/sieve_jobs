@@ -136,8 +136,7 @@ def test_find_duplicate_checks_both_hamming_and_threshold() -> None:
     def record(bits: int, *, text_length: int = 100) -> FingerprintRecord:
         value = candidate_value ^ ((1 << bits) - 1)
         return FingerprintRecord(
-            source="source",
-            source_message_id=bits,
+            post_key=f"pythonrabota/{bits}",
             simhash=f"{value:032x}",
             text_length=text_length,
         )
@@ -181,14 +180,12 @@ def test_find_duplicate_prefers_max_text_length() -> None:
     assert candidate is not None
     records = [
         FingerprintRecord(
-            source="short",
-            source_message_id=1,
+            post_key="short/1",
             simhash=candidate.simhash,
             text_length=100,
         ),
         FingerprintRecord(
-            source="long",
-            source_message_id=2,
+            post_key="long/2",
             simhash=candidate.simhash,
             text_length=200,
         ),
@@ -202,12 +199,12 @@ def test_find_duplicate_prefers_max_text_length() -> None:
     )
 
     assert match is not None
-    assert (match.source, match.source_message_id) == ("long", 2)
+    assert match.post_key == "long/2"
     assert match.text_length == 200
 
 
 def test_content_hash_removed_from_prepared_message() -> None:
-    from sieve_jobs.message import PreparedMessage
+    from sieve_jobs.publication.message import PreparedMessage
     from sieve_jobs.processor import post_utils
 
     assert not hasattr(PreparedMessage, "content_hash")

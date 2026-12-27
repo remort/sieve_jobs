@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from .models import FilteredPost, PassResult, PlannedPost, SourceResult
-from .runner import process_pass, run_poll
+from sieve_jobs.processor.models import ChannelResult, FilteredPost, PassResult, PlannedPost
+from sieve_jobs.processor.runner import process_pass, run_poll
 
 __all__ = [
+    "ChannelResult",
     "FilteredPost",
     "PassResult",
     "PlannedPost",
-    "SourceResult",
     "process_pass",
     "run_poll",
 ]

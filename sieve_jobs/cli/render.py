@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..processor import FilteredPost, PassResult, SourceResult
+from sieve_jobs.processor import ChannelResult, FilteredPost, PassResult
 
 
 def render_result(result: PassResult) -> str:
@@ -12,8 +12,8 @@ def render_result(result: PassResult) -> str:
 
 def _render_dry_run_result(result: PassResult) -> str:
     lines = ["Sieve Jobs dry-run plan"]
-    for source_result in result.source_results:
-        lines.extend(_render_dry_run_source(source_result))
+    for channel_result in result.channel_results:
+        lines.extend(_render_dry_run_channel(channel_result))
 
     lines.append(
         f"summary: planned={result.planned} skipped={result.skipped} "
@@ -22,36 +22,36 @@ def _render_dry_run_result(result: PassResult) -> str:
     return "\n".join(lines)
 
 
-def _render_dry_run_source(source_result: SourceResult) -> list[str]:
+def _render_dry_run_channel(channel_result: ChannelResult) -> list[str]:
     lines = [
-        f"  {planned.source}/{planned.message_id}: {planned.preview}"
-        for planned in source_result.planned_posts
+        f"  {planned.channel_id}/{planned.channel_message_id}: {planned.preview}"
+        for planned in channel_result.planned_posts
     ]
     lines.extend(
         _render_filtered_post(filtered)
-        for filtered in source_result.filtered_posts
+        for filtered in channel_result.filtered_posts
     )
 
-    if source_result.initialized_id is not None:
+    if channel_result.initialized_id is not None:
         lines.append(
-            f"  {source_result.source}: initial new_only would set "
-            f"last_seen_id={source_result.initialized_id}"
+            f"  {channel_result.channel_id}: initial new_only would set "
+            f"last_seen_id={channel_result.initialized_id}"
         )
 
-    if source_result.skipped:
+    if channel_result.skipped:
         lines.append(
-            f"  {source_result.source}: skipped={source_result.skipped}"
+            f"  {channel_result.channel_id}: skipped={channel_result.skipped}"
         )
 
-    if source_result.error is not None:
-        lines.append(f"  {source_result.source}: error: {source_result.error}")
+    if channel_result.error is not None:
+        lines.append(f"  {channel_result.channel_id}: error: {channel_result.error}")
 
     return lines
 
 
 def _render_filtered_post(filtered: FilteredPost) -> str:
     line = (
-        f"  {filtered.source}/{filtered.message_id}: would filter "
+        f"  {filtered.channel_id}/{filtered.channel_message_id}: would filter "
         f"category={filtered.category} "
         f"confidence={filtered.confidence:.2f} "
         f"reason={filtered.reason}"
@@ -65,8 +65,8 @@ def _render_filtered_post(filtered: FilteredPost) -> str:
 def _render_pass_result(result: PassResult) -> str:
     lines = ["Sieve Jobs pass summary"]
     lines.extend(
-        _render_pass_source(source_result)
-        for source_result in result.source_results
+        _render_pass_channel(channel_result)
+        for channel_result in result.channel_results
     )
     lines.append(
         f"summary: published={result.published} skipped={result.skipped} "
@@ -75,17 +75,17 @@ def _render_pass_result(result: PassResult) -> str:
     return "\n".join(lines)
 
 
-def _render_pass_source(source_result: SourceResult) -> str:
+def _render_pass_channel(channel_result: ChannelResult) -> str:
     parts = [
-        f"  {source_result.source}: published={source_result.published}",
-        f"skipped={source_result.skipped}",
-        f"failed={source_result.failed}",
-        f"filtered={source_result.filtered}",
+        f"  {channel_result.channel_id}: published={channel_result.published}",
+        f"skipped={channel_result.skipped}",
+        f"failed={channel_result.failed}",
+        f"filtered={channel_result.filtered}",
     ]
-    if source_result.initialized_id is not None:
-        parts.append(f"initialized={source_result.initialized_id}")
+    if channel_result.initialized_id is not None:
+        parts.append(f"initialized={channel_result.initialized_id}")
 
-    if source_result.error is not None:
-        parts.append(f"error={source_result.error}")
+    if channel_result.error is not None:
+        parts.append(f"error={channel_result.error}")
 
     return " ".join(parts)

@@ -1,8 +1,8 @@
 from datetime import timezone
 from pathlib import Path
 
-from sieve_jobs.models import MessageKind
-from sieve_jobs.parser import parse_channel_page
+from sieve_jobs.publication.models import MessageKind
+from sieve_jobs.publication.parser import parse_channel_page
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -15,14 +15,14 @@ def test_parses_pythonrabota_posts() -> None:
     messages = parse_channel_page(load_fixture("pythonrabota_page1.html"))
 
     assert len(messages) == 20
-    assert [message.message_id for message in messages] == [
+    assert [message.channel_message_id for message in messages] == [
         2476, 2477, 2478, 2479, 2480,
         2481, 2482, 2483, 2484, 2485,
         2486, 2487, 2488, 2490, 2491,
         2492, 2493, 2494, 2495, 2496,
     ]
     assert all(message.kind is MessageKind.POST for message in messages)
-    assert all(message.source == "pythonrabota" for message in messages)
+    assert all(message.channel_id == "pythonrabota" for message in messages)
     assert all(message.is_publishable for message in messages)
 
     first = messages[0]
@@ -42,7 +42,7 @@ def test_parses_devs_it_markup_relative_links_and_gaps() -> None:
     messages = parse_channel_page(load_fixture("devs_it_page1.html"))
 
     assert len(messages) == 20
-    ids = [message.message_id for message in messages]
+    ids = [message.channel_message_id for message in messages]
     assert ids[:4] == [6083, 6085, 6087, 6089]
     assert ids[-1] == 6115
     assert sum(message.kind is MessageKind.EMPTY for message in messages) == 2
@@ -60,7 +60,7 @@ def test_parses_runello_service_message_and_buttons() -> None:
     messages = parse_channel_page(load_fixture("runello_rus_python_page1.html"))
 
     assert len(messages) == 17
-    by_id = {message.message_id: message for message in messages}
+    by_id = {message.channel_message_id: message for message in messages}
 
     service = by_id[1]
     assert service.kind is MessageKind.SERVICE
@@ -120,7 +120,7 @@ def test_parses_multiple_button_rows_and_skips_empty_messages() -> None:
 
     messages = parse_channel_page(html)
 
-    assert [message.message_id for message in messages] == [10, 11, 12]
+    assert [message.channel_message_id for message in messages] == [10, 11, 12]
     assert messages[0].text_html == "Hello <b>world</b>"
     assert messages[1].kind is MessageKind.EMPTY
     assert messages[1].text_html is None

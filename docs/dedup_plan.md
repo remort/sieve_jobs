@@ -22,7 +22,7 @@
 - откалибровать пороги на реальных данных;
 - убрать конфигурирование `filter_mode` и `tag_mode`: фильтрация не-вакансий
   всегда `enforce`, теги извлекаются для всех вакансий, публикация вакансий
-  фильтруется по `target_tags`, если они заданы (см. раздел 6).
+  фильтруется по `target_channel_tags`, если они заданы (см. раздел 6).
 
 ## Выбор библиотеки simhash
 
@@ -212,7 +212,7 @@ Backfill существующих вакансий (`dedup-backfill`):
 Решение: параметры `filter_mode` и `tag_mode` удаляются из конфигурации и
 кода. Фильтрация не-вакансий всегда работает в режиме `enforce`; теги у
 вакансий извлекаются всегда; публикация вакансий в канал фильтруется по
-`target_tags`, если они заданы:
+`target_channel_tags`, если они заданы:
 - классификация `вакансия/реклама/резюме/...` обязательна и вызывается всегда;
 - ошибка классификатора → `status='failed'`, пост не публикуется и
   повторится на следующем проходе;
@@ -220,10 +220,10 @@ Backfill существующих вакансий (`dedup-backfill`):
   пропускаются;
 - для каждой вакансии всегда вызывается теговый классификатор; теги
   сохраняются в БД и добавляются в пост (как сейчас в `tag_mode: enforce`);
-- `target_tags` необязателен: если ключа нет или `target_tags: []`,
+- `target_channel_tags` необязателен: если ключа нет или `target_channel_tags: []`,
   публикуются все вакансии;
-- если `target_tags` непустой — вакансия публикуется, только если уверенные
-  теги содержат хотя бы один из `target_tags`; иначе вакансия пропускается.
+- если `target_channel_tags` непустой — вакансия публикуется, только если уверенные
+  теги содержат хотя бы один из `target_channel_tags`; иначе вакансия пропускается.
 
 Что убрать:
 
@@ -232,7 +232,7 @@ Backfill существующих вакансий (`dedup-backfill`):
 - `sieve_jobs/config/values.py` и `sieve_jobs/config/__init__.py`:
   `VALID_FILTER_MODES`, `VALID_TAG_MODES` и их экспорт.
 - `sieve_jobs/config/loader.py`: разбор и валидацию `filter_mode`/`tag_mode`,
-  `_validate_tag_config`; оставить разбор `target_tags` (пустой список или
+  `_validate_tag_config`; оставить разбор `target_channel_tags` (пустой список или
   отсутствие ключа допустимы) и `tag_threshold`. API-ключ классификатора
   (`GROQ_API_KEY_1` или провайдеры из `classifier`) становится обязательным
   всегда.
@@ -240,7 +240,7 @@ Backfill существующих вакансий (`dedup-backfill`):
   `build_classifier`; функция всегда возвращает классификатор.
 - `sieve_jobs/processor/runner.py`: проверки режимов в
   `_validate_processing_config`; оставить требование `classifier is not None`
-  (требование непустого `target_tags` не нужно).
+  (требование непустого `target_channel_tags` не нужно).
 - `sieve_jobs/processor/processing.py`: поля/аргументы
   `filter_mode`, `tag_mode` в `MessageProcessor` и `process_messages`;
   ветки `filter_mode == "off"`, `shadow`, `tag_mode == "off"`.
@@ -248,26 +248,26 @@ Backfill существующих вакансий (`dedup-backfill`):
   `_handle_classification_failure` больше не публикует при ошибке, а всегда
   пишет `failed`; `_should_classify_tags` проверяет
   `category == "vacancy"` (теги извлекаются всегда, независимо от
-  `target_tags`); `_get_filter_reason` всегда применяет
+  `target_channel_tags`); `_get_filter_reason` всегда применяет
   `result.should_filter()`, а теговое правило `matches_target is False` —
-  только когда `target_tags` непустой (при пустом `target_tags` публикуются
+  только когда `target_channel_tags` непустой (при пустом `target_channel_tags` публикуются
   все вакансии).
   Поведение тегового классификатора при ошибке не меняется: публикация с
   `Теги: unknown` (как сейчас в `enforce`).
 - `sieve_jobs/processor/sources.py`: не передавать режимы в
   `process_messages`.
 - `config.yaml`, `config.example.yaml`: убрать строки `filter_mode` и
-  `tag_mode` (старые ключи в YAML больше не читаются); `target_tags` можно
+  `tag_mode` (старые ключи в YAML больше не читаются); `target_channel_tags` можно
   оставить пустым или отсутствующим.
 - `README.md`: убрать описание режимов `off`/`shadow`/`enforce`, таблицы и
   рекомендации по поэтапному включению `shadow`; описать поведение как
-  всегда `enforce`; отдельно описать `target_tags: []` = публиковать все
+  всегда `enforce`; отдельно описать `target_channel_tags: []` = публиковать все
   вакансии (теги при этом всё равно извлекаются и добавляются в пост).
 - тесты: удалить/переписать тесты режимов `off`/`shadow` в
   `tests/test_config.py`, `tests/test_processor.py`, `tests/test_cli.py`,
-  `tests/test_integration.py`; проверить, что при `target_tags: []`/без ключа
+  `tests/test_integration.py`; проверить, что при `target_channel_tags: []`/без ключа
   теги всё равно извлекаются, а публикуются все вакансии; что при непустом
-  `target_tags` без совпадения тегов вакансия пропускается; что без
+  `target_channel_tags` без совпадения тегов вакансия пропускается; что без
   классификатора/ключа конфиг отклоняется; хелперы без аргументов
   `filter_mode`/`tag_mode`.
 
@@ -337,7 +337,7 @@ dedup_threshold: 0.89      # similarity = 1 - hamming / 128; 14/128 = 0.890625
   `content_hash`/`fallback_content_hash`; тесты и `docs/mvp_plan.md` без
   упоминаний.
 - Конфиг: по умолчанию `dedup_mode: off`; ключей `filter_mode`/`tag_mode`
-  нет; `target_tags: []`/отсутствие ключа допустимы; без
+  нет; `target_channel_tags: []`/отсутствие ключа допустимы; без
   классификатора/ключа конфиг отклоняется.
 - Процессор:
   - дубль в `enforce`: классификатор не вызывается, `skipped`,
@@ -361,7 +361,7 @@ dedup_threshold: 0.89      # similarity = 1 - hamming / 128; 14/128 = 0.890625
 4. Убрать `filter_mode`/`tag_mode` из конфига, загрузчика, CLI, процессора,
    `runner.py`, `config.yaml`/`config.example.yaml`, тестов и README;
    фильтрация не-вакансий всегда `enforce`, теги извлекаются для всех
-   вакансий; публикация фильтруется по `target_tags`, если они заданы.
+   вакансий; публикация фильтруется по `target_channel_tags`, если они заданы.
 5. Проверка дедупликации в `processor/processing.py`, конфиг, логи.
 6. CLI `dedup-backfill` (+ опционально `dedup-audit`).
 7. Тесты и прогон на копии `data/sieve_filter_test.sqlite3`.

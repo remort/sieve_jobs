@@ -13,15 +13,15 @@ from sieve_jobs.config import (
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
-    SOURCES_ENV,
+    SOURCE_CHANNELS_ENV,
     ConfigError,
     load_config,
 )
 
 
 @pytest.fixture(autouse=True)
-def default_sources_env(monkeypatch):
-    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,@devs_it")
+def default_channels_env(monkeypatch):
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, "pythonrabota,@devs_it")
     monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-default")
 
 
@@ -31,7 +31,7 @@ def write_config(tmp_path: Path, body: str) -> Path:
     return path
 
 
-BASE_CONFIG = """
+BASE_CONFIG_CORE = """
 target_channel: "@target"
 database_path: "data/test.sqlite3"
 poll_interval_sec: 30
@@ -39,6 +39,60 @@ request_delay_sec: 0.5
 initial_mode: new_only
 backfill_posts: 10
 """
+
+TAGS_CONFIG = """
+tags:
+  - python
+  - javascript
+  - typescript
+  - java
+  - go
+  - php
+  - "c++"
+  - "c#"
+  - ruby
+  - kotlin
+  - swift
+  - rust
+  - scala
+  - "1c"
+  - sql
+  - backend
+  - frontend
+  - fullstack
+  - mobile
+  - devops
+  - qa
+  - data
+  - ml
+  - analytics
+  - security
+  - embedded
+  - management
+  - support
+  - design
+  - other
+tag_aliases:
+  python3: python
+  js: javascript
+  ts: typescript
+  golang: go
+  cpp: "c++"
+  cplusplus: "c++"
+  csharp: "c#"
+  dev_ops: devops
+  techsupport: support
+  tech_support: support
+  machine_learning: ml
+  artificial_intelligence: ml
+  ai: ml
+  "ии": ml
+  full_stack: fullstack
+  back_end: backend
+  front_end: frontend
+"""
+
+BASE_CONFIG = BASE_CONFIG_CORE + TAGS_CONFIG
 
 
 def clear_filter_env(monkeypatch):
@@ -54,14 +108,16 @@ def test_loads_valid_config_and_resolves_database_path(tmp_path, monkeypatch):
     config = load_config(write_config(tmp_path, BASE_CONFIG))
 
     assert config.target_channel == "@target"
-    assert [source.username for source in config.sources] == ["pythonrabota", "devs_it"]
+    assert [channel.username for channel in config.channels] == ["pythonrabota", "devs_it"]
     assert config.database_path == (tmp_path / "data" / "test.sqlite3").resolve()
     assert config.poll_interval_sec == 30.0
     assert config.request_delay_sec == 0.5
     assert config.initial_mode == "new_only"
     assert config.backfill_posts == 10
+    assert config.tags[0] == "python"
+    assert config.tags[-1] == "other"
+    assert config.tag_aliases["golang"] == "go"
     assert config.bot_token is None
-    assert config.dedup_mode == "off"
     assert config.dedup_max_hamming == DEFAULT_DEDUP_MAX_HAMMING
     assert config.dedup_threshold == DEFAULT_DEDUP_THRESHOLD
 
@@ -79,10 +135,10 @@ def test_reads_bot_token_from_env_and_requires_it(tmp_path, monkeypatch):
     assert "123:token" not in repr(config)
 
 
-def test_rejects_duplicate_sources_case_insensitively(tmp_path, monkeypatch):
+def test_rejects_duplicate_channels_case_insensitively(tmp_path, monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,@devs_it,DEVS_IT")
-    with pytest.raises(ConfigError, match="duplicate source"):
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, "pythonrabota,@devs_it,DEVS_IT")
+    with pytest.raises(ConfigError, match="duplicate channel"):
         load_config(write_config(tmp_path, BASE_CONFIG))
 
 
@@ -93,42 +149,42 @@ def test_rejects_invalid_initial_mode(tmp_path, monkeypatch):
         load_config(write_config(tmp_path, body))
 
 
-def test_rejects_missing_sources(tmp_path, monkeypatch):
+def test_rejects_missing_channels(tmp_path, monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.delenv(SOURCES_ENV, raising=False)
-    with pytest.raises(ConfigError, match=SOURCES_ENV):
+    monkeypatch.delenv(SOURCE_CHANNELS_ENV, raising=False)
+    with pytest.raises(ConfigError, match=SOURCE_CHANNELS_ENV):
         load_config(write_config(tmp_path, BASE_CONFIG))
 
 
-def test_example_config_loads_sources_from_env(monkeypatch):
+def test_example_config_loads_channels_from_env(monkeypatch):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
     monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-test")
     example = Path(__file__).resolve().parent.parent / "config.example.yaml"
     config = load_config(example)
-    assert [source.username for source in config.sources] == [
+    assert [channel.username for channel in config.channels] == [
         "pythonrabota",
         "devs_it",
     ]
 
 
-def test_sources_env_supports_newlines_and_rejects_invalid_values(
+def test_source_channels_env_supports_newlines_and_rejects_invalid_values(
     tmp_path, monkeypatch
 ):
     monkeypatch.delenv(BOT_TOKEN_ENV, raising=False)
-    monkeypatch.setenv(SOURCES_ENV, " @pythonrabota\n devs_it , forpython ")
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, " @pythonrabota\n devs_it , forpython ")
     config = load_config(write_config(tmp_path, BASE_CONFIG))
-    assert [source.username for source in config.sources] == [
+    assert [channel.username for channel in config.channels] == [
         "pythonrabota",
         "devs_it",
         "forpython",
     ]
 
-    monkeypatch.setenv(SOURCES_ENV, "bad-user")
-    with pytest.raises(ConfigError, match=SOURCES_ENV):
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, "bad-user")
+    with pytest.raises(ConfigError, match=SOURCE_CHANNELS_ENV):
         load_config(write_config(tmp_path, BASE_CONFIG))
 
-    monkeypatch.setenv(SOURCES_ENV, " , \n ")
-    with pytest.raises(ConfigError, match=SOURCES_ENV):
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, " , \n ")
+    with pytest.raises(ConfigError, match=SOURCE_CHANNELS_ENV):
         load_config(write_config(tmp_path, BASE_CONFIG))
 
 
@@ -152,34 +208,34 @@ def test_reads_groq_settings_from_env_and_hides_api_key(tmp_path, monkeypatch):
     assert "gsk-secret" not in repr(config)
 
 
-def test_reads_tag_settings_and_normalizes_target_tags(tmp_path, monkeypatch):
+def test_reads_tag_settings_and_normalizes_target_channel_tags(tmp_path, monkeypatch):
     monkeypatch.setenv(FILTER_TAG_MODEL_ENV, " llama-3.1-8b-instant ")
     body = BASE_CONFIG + """
-target_tags: ["Python", "dev-ops", "tech support", "python3"]
+target_channel_tags: ["Python", "dev-ops", "tech support", "python3"]
 tag_threshold: 0.75
 """
     config = load_config(write_config(tmp_path, body))
 
-    assert config.target_tags == ("python", "devops", "support")
+    assert config.target_channel_tags == ("python", "devops", "support")
     assert config.tag_threshold == 0.75
     assert config.filter_tag_model == "llama-3.1-8b-instant"
 
 
-def test_tag_settings_default_to_empty_target_tags(tmp_path):
+def test_tag_settings_default_to_empty_target_channel_tags(tmp_path):
     config = load_config(write_config(tmp_path, BASE_CONFIG))
 
-    assert config.target_tags == ()
+    assert config.target_channel_tags == ()
     assert config.tag_threshold == DEFAULT_TAG_THRESHOLD
 
     config = load_config(
-        write_config(tmp_path, BASE_CONFIG + "target_tags: []\n")
+        write_config(tmp_path, BASE_CONFIG + "target_channel_tags: []\n")
     )
-    assert config.target_tags == ()
+    assert config.target_channel_tags == ()
 
 
 def test_rejects_invalid_tag_threshold(tmp_path):
     body = BASE_CONFIG + """
-target_tags: ["python"]
+target_channel_tags: ["python"]
 tag_threshold: 1.5
 """
     with pytest.raises(ConfigError, match="tag_threshold"):
@@ -188,27 +244,19 @@ tag_threshold: 1.5
 
 def test_reads_dedup_settings(tmp_path):
     body = BASE_CONFIG + """
-dedup_mode: "shadow"
 dedup_max_hamming: 12
 dedup_threshold: 0.90
 """
     config = load_config(write_config(tmp_path, body))
 
-    assert config.dedup_mode == "shadow"
     assert config.dedup_max_hamming == 12
     assert config.dedup_threshold == 0.9
 
 
-def test_dedup_defaults_to_off_and_rejects_invalid_values(tmp_path):
+def test_dedup_uses_defaults_and_rejects_invalid_values(tmp_path):
     config = load_config(write_config(tmp_path, BASE_CONFIG))
-    assert config.dedup_mode == "off"
     assert config.dedup_max_hamming == DEFAULT_DEDUP_MAX_HAMMING
     assert config.dedup_threshold == DEFAULT_DEDUP_THRESHOLD
-
-    with pytest.raises(ConfigError, match="dedup_mode"):
-        load_config(
-            write_config(tmp_path, BASE_CONFIG + 'dedup_mode: "maybe"\n')
-        )
 
     with pytest.raises(ConfigError, match="dedup_max_hamming"):
         load_config(
@@ -227,7 +275,7 @@ def test_dedup_defaults_to_off_and_rejects_invalid_values(tmp_path):
 
 
 CLASSIFIER_CONFIG = BASE_CONFIG + """
-target_tags: ["python"]
+target_channel_tags: ["python"]
 classifier:
   providers:
     gemini:
@@ -334,7 +382,74 @@ def test_removed_mode_keys_are_not_part_of_config(tmp_path):
     body = BASE_CONFIG + """
 filter_mode: "shadow"
 tag_mode: "shadow"
+dedup_mode: "shadow"
 """
     config = load_config(write_config(tmp_path, body))
     assert not hasattr(config, "filter_mode")
     assert not hasattr(config, "tag_mode")
+    assert not hasattr(config, "dedup_mode")
+    assert config.personal_deliveries_enabled is False
+
+
+def test_reads_personal_deliveries_enabled_flag_and_rejects_non_bool(tmp_path):
+    config = load_config(
+        write_config(tmp_path, BASE_CONFIG + "personal_deliveries_enabled: true\n")
+    )
+    assert config.personal_deliveries_enabled is True
+
+    with pytest.raises(ConfigError, match="personal_deliveries_enabled"):
+        load_config(
+            write_config(tmp_path, BASE_CONFIG + 'personal_deliveries_enabled: "yes"\n')
+        )
+
+
+def test_tags_are_required_and_must_include_other(tmp_path):
+    with pytest.raises(ConfigError, match="tags"):
+        load_config(write_config(tmp_path, BASE_CONFIG_CORE))
+
+    body = BASE_CONFIG_CORE + """
+tags: ["python", "devops"]
+tag_aliases: {}
+"""
+    with pytest.raises(ConfigError, match="other"):
+        load_config(write_config(tmp_path, body))
+
+
+def test_rejects_invalid_tags_and_aliases(tmp_path):
+    body = BASE_CONFIG.replace(
+        "  - python\n",
+        "  - python\n  - " + "a" * 49 + "\n",
+        1,
+    )
+    with pytest.raises(ConfigError, match="too long"):
+        load_config(write_config(tmp_path, body))
+
+    body = BASE_CONFIG.replace("  - python\n", "  - python\n  - python\n", 1)
+    with pytest.raises(ConfigError, match="duplicate tag"):
+        load_config(write_config(tmp_path, body))
+
+    body = BASE_CONFIG.replace("  python3: python\n", "  python3: unknown\n")
+    with pytest.raises(ConfigError, match="unknown tag"):
+        load_config(write_config(tmp_path, body))
+
+    body = BASE_CONFIG.replace("  python3: python\n", "  python: python\n")
+    with pytest.raises(ConfigError, match="conflicts with canonical tag"):
+        load_config(write_config(tmp_path, body))
+
+    body = BASE_CONFIG.replace("  python3: python\n", "  js-2: javascript\n  js_2: python\n")
+    with pytest.raises(ConfigError, match="duplicate tag alias"):
+        load_config(write_config(tmp_path, body))
+
+
+def test_aliases_are_optional(tmp_path):
+    body = BASE_CONFIG_CORE + """
+tags: ["python", "other"]
+"""
+    config = load_config(write_config(tmp_path, body))
+    assert config.tag_aliases == {}
+
+
+def test_target_channel_tags_reject_unknown_tag(tmp_path):
+    body = BASE_CONFIG + 'target_channel_tags: ["python", "unknown-tag"]\n'
+    with pytest.raises(ConfigError, match="unknown tag"):
+        load_config(write_config(tmp_path, body))

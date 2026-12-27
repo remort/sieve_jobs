@@ -10,13 +10,14 @@ from typing import Any
 
 import httpx
 
-from .message import ReplyMarkup
+from sieve_jobs.telegram.models import ReplyMarkup
 
 API_BASE_URL = "https://api.telegram.org"
 DEFAULT_TIMEOUT_SEC = 15.0
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_DELAY_SEC = 1.0
 DEFAULT_RATE_LIMIT_SEC = 1.0
+DEFAULT_LONG_POLL_TIMEOUT_SEC = 5
 RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 class BotApiError(RuntimeError):
     """Raised when Telegram Bot API rejects or cannot deliver a message."""
+
+    def __init__(self, message: str, *, error_code: int | None = None) -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 def _decode_json(response: Any) -> dict[str, Any] | None:
@@ -74,8 +79,7 @@ def _error_description(payload: dict[str, Any] | None) -> str | None:
     return None
 
 
-def _extract_message_id(payload: dict[str, Any]) -> int:
-    result = payload.get("result")
+def _extract_message_id(result: Any) -> int:
     message_id = result.get("message_id") if isinstance(result, dict) else None
     if type(message_id) is not int or message_id <= 0:
         raise BotApiError("sendMessage returned malformed success response")
@@ -149,86 +153,161 @@ class TelegramBotClient:
             raise ValueError("text must not be empty")
 
         payload = _build_payload(normalized_chat_id, text, reply_markup)
-        url = f"{self._api_base_url}/bot{self._token}/sendMessage"
         async with self._send_lock:
-            attempt = 0
-            while True:
-                response = await self._send_once(url, payload, attempt)
-                if response is not None:
-                    return response
-                attempt += 1
+            result = await self._call_api("sendMessage", payload, throttle=True)
+        return _extract_message_id(result)
 
-    async def _send_once(
+    async def get_updates(
         self,
-        url: str,
+        offset: int | None = None,
+        timeout: int = DEFAULT_LONG_POLL_TIMEOUT_SEC,
+    ) -> list[dict[str, Any]]:
+        if timeout < 0:
+            raise ValueError("timeout must not be negative")
+
+        payload: dict[str, str] = {"timeout": str(timeout)}
+        if offset is not None:
+            payload["offset"] = str(offset)
+
+        request_timeout = max(self._timeout, timeout + 5.0)
+        result = await self._call_api(
+            "getUpdates",
+            payload,
+            timeout=request_timeout,
+        )
+        if not isinstance(result, list):
+            raise BotApiError("getUpdates returned malformed success response")
+        return [item for item in result if isinstance(item, dict)]
+
+    async def answer_callback_query(
+        self,
+        callback_query_id: str,
+        text: str | None = None,
+    ) -> None:
+        normalized_id = callback_query_id.strip()
+        if not normalized_id:
+            raise ValueError("callback_query_id must not be empty")
+
+        payload = {"callback_query_id": normalized_id}
+        if text is not None:
+            payload["text"] = text
+        await self._call_api("answerCallbackQuery", payload)
+
+    async def edit_message_reply_markup(
+        self,
+        chat_id: str,
+        message_id: int,
+        reply_markup: ReplyMarkup,
+    ) -> None:
+        normalized_chat_id = chat_id.strip()
+        if not normalized_chat_id:
+            raise ValueError("chat_id must not be empty")
+        if message_id <= 0:
+            raise ValueError("message_id must be positive")
+
+        payload = {
+            "chat_id": normalized_chat_id,
+            "message_id": str(message_id),
+            "reply_markup": json.dumps(reply_markup, ensure_ascii=False),
+        }
+        await self._call_api("editMessageReplyMarkup", payload)
+
+    async def _call_api(
+        self,
+        method: str,
         payload: dict[str, str],
-        attempt: int,
-    ) -> int | None:
-        await self._throttle()
-        self._last_send_at = self._monotonic()
+        *,
+        timeout: float | None = None,
+        throttle: bool = False,
+    ) -> Any:
+        url = f"{self._api_base_url}/bot{self._token}/{method}"
+        request_timeout = timeout if timeout is not None else self._timeout
+        attempt = 0
 
-        try:
-            response = await self._session.post(
-                url,
-                data=payload,
-                timeout=self._timeout,
-            )
-        except httpx.HTTPError as exc:
-            error_text = self._safe_exception_text(exc)
-            if attempt >= self._max_retries:
-                logger.error(
-                    "sendMessage failed after %s attempts reason=%s",
-                    attempt + 1,
-                    error_text,
+        while True:
+            if throttle:
+                await self._throttle()
+                self._last_send_at = self._monotonic()
+
+            try:
+                response = await self._session.post(
+                    url,
+                    data=payload,
+                    timeout=request_timeout,
                 )
-                raise BotApiError(
-                    f"sendMessage request failed: {error_text}"
-                ) from exc
-            await self._wait_before_retry(attempt, None, reason=error_text)
-            return None
-        return await self._handle_response(response, attempt)
+            except httpx.HTTPError as exc:
+                error_text = self._safe_exception_text(exc)
+                if attempt >= self._max_retries:
+                    logger.error(
+                        "%s failed after %s attempts reason=%s",
+                        method,
+                        attempt + 1,
+                        error_text,
+                    )
+                    raise BotApiError(
+                        f"{method} request failed: {error_text}"
+                    ) from exc
+                await self._wait_before_retry(
+                    attempt,
+                    None,
+                    method=method,
+                    reason=error_text,
+                )
+                attempt += 1
+                continue
 
-    async def _handle_response(self, response: Any, attempt: int) -> int | None:
-        body = _decode_json(response)
-        if response.status_code == 200 and body is not None and body.get("ok") is True:
-            return _extract_message_id(body)
+            body = _decode_json(response)
+            if (
+                response.status_code == 200
+                and body is not None
+                and body.get("ok") is True
+            ):
+                return body.get("result")
 
-        error_code = _error_code(response.status_code, body)
-        retryable = (
-            response.status_code in RETRYABLE_STATUSES
-            or error_code in RETRYABLE_STATUSES
-        )
-        description = _error_description(body)
-        suffix = f": {description}" if description else ""
-        reason = f"HTTP {response.status_code}{suffix}"
-        if retryable and attempt < self._max_retries:
-            retry_after = _parse_retry_after(response.headers, body)
-            await self._wait_before_retry(
-                attempt,
-                retry_after,
-                reason=reason,
+            error_code = _error_code(response.status_code, body)
+            retryable = (
+                response.status_code in RETRYABLE_STATUSES
+                or error_code in RETRYABLE_STATUSES
             )
-            return None
+            description = _error_description(body)
+            suffix = f": {description}" if description else ""
+            reason = f"HTTP {response.status_code}{suffix}"
+            if retryable and attempt < self._max_retries:
+                retry_after = _parse_retry_after(response.headers, body)
+                await self._wait_before_retry(
+                    attempt,
+                    retry_after,
+                    method=method,
+                    reason=reason,
+                )
+                attempt += 1
+                continue
 
-        logger.error(
-            "sendMessage failed after %s attempts reason=%s",
-            attempt + 1,
-            reason,
-        )
-        raise BotApiError(f"sendMessage failed with {reason}")
+            logger.error(
+                "%s failed after %s attempts reason=%s",
+                method,
+                attempt + 1,
+                reason,
+            )
+            raise BotApiError(
+                f"{method} failed with {reason}",
+                error_code=error_code,
+            )
 
     async def _wait_before_retry(
         self,
         attempt: int,
         retry_after: float | None,
         *,
+        method: str,
         reason: str,
     ) -> None:
         delay = self._retry_delay_sec * (2**attempt)
         if retry_after is not None:
             delay = max(delay, retry_after)
         logger.warning(
-            "sendMessage retry %s/%s reason=%s retry_after=%s delay=%.2fs",
+            "%s retry %s/%s reason=%s retry_after=%s delay=%.2fs",
+            method,
             attempt + 1,
             self._max_retries,
             reason,

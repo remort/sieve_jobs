@@ -2,32 +2,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..bot_api import BotApiError, TelegramBotClient
-from ..db import (
-    Database,
-    fetch_post_fingerprints,
-    get_post_status,
-    upsert_published_post,
-    utc_now_iso,
-)
-from ..dedup import (
+from sieve_jobs.telegram import BotApiError, TelegramBotClient
+from sieve_jobs.database import Database, utc_now_iso
+from sieve_jobs.publication.storage import fetch_post_fingerprints, get_post_status, upsert_published_post
+from sieve_jobs.dedup import (
     DedupFingerprint,
     DuplicateMatch,
     build_fingerprint,
     find_duplicate,
 )
-from ..filtering import (
+from sieve_jobs.filtering import (
     ClassificationError,
     ClassificationResult,
     Classifier,
     TagClassificationResult,
 )
-from ..message import PreparedMessage, prepare_message
-from ..models import ChannelMessage
-from .cursor import advance_cursor
-from .log_fields import classification_log_fields, logger, tags_log_fields
-from .models import FilteredPost, PlannedPost, SourceResult
-from .post_utils import make_preview
+from sieve_jobs.publication.message import PreparedMessage, prepare_message
+from sieve_jobs.publication.models import ChannelMessage
+from sieve_jobs.personal import enqueue_post
+from sieve_jobs.processor.cursor import advance_cursor
+from sieve_jobs.processor.log_fields import classification_log_fields, logger, tags_log_fields
+from sieve_jobs.processor.models import ChannelResult, FilteredPost, PlannedPost
+from sieve_jobs.processor.post_utils import make_preview
 
 ALREADY_PROCESSED_STATUSES = frozenset({"sent", "skipped"})
 
@@ -44,6 +40,7 @@ class TagOutcome:
     result: TagClassificationResult | None = None
     error: str | None = None
     matches_target: bool | None = None
+    confident_tags: tuple[str, ...] = ()
 
 
 def _classification_category(
@@ -70,18 +67,19 @@ def _fingerprint_fields(
 @dataclass(slots=True)
 class MessageProcessor:
     connection: Database
-    source: str
+    channel_id: str
     dry_run: bool
     publisher: TelegramBotClient | None
     target_channel: str
     classifier: Classifier | None
-    target_tags: tuple[str, ...]
+    target_channel_tags: tuple[str, ...]
     tag_threshold: float
-    dedup_mode: str
     dedup_max_hamming: int
     dedup_threshold: float
-    result: SourceResult
+    result: ChannelResult
     current_cursor: int
+    personal_deliveries_enabled: bool = False
+    available_tags: tuple[str, ...] = ()
 
     async def process(self, messages: list[ChannelMessage]) -> int:
         for message in messages:
@@ -94,8 +92,7 @@ class MessageProcessor:
     async def _process_message(self, message: ChannelMessage) -> bool:
         existing_status = await get_post_status(
             self.connection,
-            self.source,
-            message.message_id,
+            message.post_key,
         )
         if existing_status in ALREADY_PROCESSED_STATUSES:
             await self._handle_already_processed(message, existing_status)
@@ -108,10 +105,8 @@ class MessageProcessor:
         fingerprint = build_fingerprint(message.text_html or "")
         duplicate = await self._find_duplicate(message, fingerprint)
         if duplicate is not None:
-            if self.dedup_mode == "enforce":
-                await self._handle_duplicate(message, fingerprint, duplicate)
-                return False
-            self._log_duplicate_detected(message, duplicate)
+            await self._handle_duplicate(message, fingerprint, duplicate)
+            return False
 
         return await self._handle_publishable(message, fingerprint)
 
@@ -120,38 +115,19 @@ class MessageProcessor:
         message: ChannelMessage,
         fingerprint: DedupFingerprint | None,
     ) -> DuplicateMatch | None:
-        if self.dedup_mode == "off" or fingerprint is None:
+        if fingerprint is None:
             return None
 
         records = [
             record
             for record in await fetch_post_fingerprints(self.connection)
-            if not (
-                record.source == message.source
-                and record.source_message_id == message.message_id
-            )
+            if record.post_key != message.post_key
         ]
         return find_duplicate(
             fingerprint,
             records,
             max_hamming=self.dedup_max_hamming,
             threshold=self.dedup_threshold,
-        )
-
-    def _log_duplicate_detected(
-        self,
-        message: ChannelMessage,
-        duplicate: DuplicateMatch,
-    ) -> None:
-        logger.info(
-            "source=%s id=%s result=duplicate_detected duplicate_of=%s/%s "
-            "hamming=%s similarity=%.3f",
-            self.source,
-            message.message_id,
-            duplicate.source,
-            duplicate.source_message_id,
-            duplicate.hamming,
-            duplicate.similarity,
         )
 
     async def _handle_duplicate(
@@ -161,15 +137,15 @@ class MessageProcessor:
         duplicate: DuplicateMatch,
     ) -> None:
         self.result.skipped += 1
-        duplicate_ref = f"{duplicate.source}/{duplicate.source_message_id}"
+        duplicate_ref = duplicate.post_key
         error_text = f"duplicate of {duplicate_ref}"
 
         if self.dry_run:
             logger.info(
-                "source=%s id=%s result=dry_run_skip reason=duplicate "
-                "duplicate_of=%s hamming=%s similarity=%.3f",
-                self.source,
-                message.message_id,
+                "channel_id=%s channel_message_id=%s result=dry_run_skip "
+                "reason=duplicate duplicate_of=%s hamming=%s similarity=%.3f",
+                self.channel_id,
+                message.channel_message_id,
                 duplicate_ref,
                 duplicate.hamming,
                 duplicate.similarity,
@@ -177,10 +153,10 @@ class MessageProcessor:
             return
 
         logger.info(
-            "source=%s id=%s result=skipped reason=duplicate duplicate_of=%s "
-            "hamming=%s similarity=%.3f",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s result=skipped "
+            "reason=duplicate duplicate_of=%s hamming=%s similarity=%.3f",
+            self.channel_id,
+            message.channel_message_id,
             duplicate_ref,
             duplicate.hamming,
             duplicate.similarity,
@@ -188,8 +164,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="skipped",
                 error=error_text,
                 filter_category="vacancy",
@@ -198,9 +173,9 @@ class MessageProcessor:
             )
             new_cursor = await advance_cursor(
                 tx,
-                self.source,
+                self.channel_id,
                 self.current_cursor,
-                message.message_id,
+                message.channel_message_id,
             )
         self.current_cursor = new_cursor
 
@@ -211,30 +186,30 @@ class MessageProcessor:
     ) -> None:
         self.result.skipped += 1
         logger.info(
-            "source=%s id=%s result=skipped reason=already_%s",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s result=skipped reason=already_%s",
+            self.channel_id,
+            message.channel_message_id,
             existing_status,
         )
 
-        if self.dry_run or message.message_id <= self.current_cursor:
+        if self.dry_run or message.channel_message_id <= self.current_cursor:
             return
 
         async with self.connection.transaction() as tx:
             new_cursor = await advance_cursor(
                 tx,
-                self.source,
+                self.channel_id,
                 self.current_cursor,
-                message.message_id,
+                message.channel_message_id,
             )
         self.current_cursor = new_cursor
 
     async def _handle_unpublishable(self, message: ChannelMessage) -> None:
         self.result.skipped += 1
         logger.info(
-            "source=%s id=%s result=skipped reason=%s_message",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s result=skipped reason=%s_message",
+            self.channel_id,
+            message.channel_message_id,
             message.kind.value,
         )
 
@@ -247,17 +222,16 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="skipped",
                 error=error_text,
                 created_at=timestamp,
             )
             new_cursor = await advance_cursor(
                 tx,
-                self.source,
+                self.channel_id,
                 self.current_cursor,
-                message.message_id,
+                message.channel_message_id,
             )
         self.current_cursor = new_cursor
 
@@ -295,6 +269,20 @@ class MessageProcessor:
         prepared: PreparedMessage,
         fingerprint: DedupFingerprint | None,
     ) -> bool:
+        if (
+            not self.dry_run
+            and self.personal_deliveries_enabled
+            and _classification_category(classification) == "vacancy"
+        ):
+            await enqueue_post(
+                self.connection,
+                post_key=message.post_key,
+                message_text=prepared.text,
+                reply_markup=prepared.reply_markup,
+                tags=tag_outcome.confident_tags,
+                allowed_tags=self.available_tags,
+            )
+
         filter_reason = self._get_filter_reason(classification, tag_outcome)
         if filter_reason is not None:
             await self._handle_filtered(
@@ -338,9 +326,9 @@ class MessageProcessor:
         self.result.failed += 1
         self.result.error = error_text
         logger.error(
-            "source=%s id=%s %s result=failed",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s result=failed",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(None, reason=error_text),
         )
 
@@ -350,8 +338,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="failed",
                 error=error_text,
                 created_at=utc_now_iso(),
@@ -386,9 +373,9 @@ class MessageProcessor:
         error_text: str,
     ) -> TagOutcome:
         logger.warning(
-            "source=%s id=%s %s %s result=tag_classification_failed",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=tag_classification_failed",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(classification.result),
             tags_log_fields("unknown", error=error_text),
         )
@@ -410,17 +397,19 @@ class MessageProcessor:
             return TagOutcome(
                 tags="unclear",
                 result=tag_result,
-                matches_target=False if self.target_tags else None,
+                matches_target=False if self.target_channel_tags else None,
+                confident_tags=(),
             )
 
         tags = ",".join(confident_tags)
-        target_tag_set = set(self.target_tags)
+        target_tag_set = set(self.target_channel_tags)
         matches_target = any(tag in target_tag_set for tag in confident_tags)
 
         return TagOutcome(
             tags=tags,
             result=tag_result,
             matches_target=matches_target,
+            confident_tags=confident_tags,
         )
 
     async def _prepare_message(
@@ -450,9 +439,9 @@ class MessageProcessor:
         self.result.failed += 1
         self.result.error = error_text
         logger.error(
-            "source=%s id=%s %s %s result=failed",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=failed",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(None, reason=error_text),
             tags_log_fields(
                 tag_outcome.tags,
@@ -467,8 +456,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="failed",
                 error=error_text,
                 tags=tag_outcome.tags,
@@ -488,12 +476,12 @@ class MessageProcessor:
             return result.reason or f"filtered as {result.category}"
 
         tags_rejected = (
-            bool(self.target_tags)
+            bool(self.target_channel_tags)
             and result.category == "vacancy"
             and tag_outcome.matches_target is False
         )
         if tags_rejected:
-            return f"tags not in target_tags: {tag_outcome.tags}"
+            return f"tags not in target_channel_tags: {tag_outcome.tags}"
 
         return None
 
@@ -545,9 +533,9 @@ class MessageProcessor:
         filter_reason: str,
     ) -> None:
         logger.info(
-            "source=%s id=%s %s %s result=filtered",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=filtered",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(
                 classification_result,
                 reason=filter_reason,
@@ -568,8 +556,8 @@ class MessageProcessor:
     ) -> None:
         self.result.filtered_posts.append(
             FilteredPost(
-                source=self.source,
-                message_id=message.message_id,
+                channel_id=self.channel_id,
+                channel_message_id=message.channel_message_id,
                 category=classification_result.category,
                 confidence=classification_result.confidence,
                 reason=filter_reason,
@@ -589,8 +577,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="skipped",
                 error=filter_reason,
                 filter_category=classification_result.category,
@@ -603,9 +590,9 @@ class MessageProcessor:
             )
             new_cursor = await advance_cursor(
                 tx,
-                self.source,
+                self.channel_id,
                 self.current_cursor,
-                message.message_id,
+                message.channel_message_id,
             )
         self.current_cursor = new_cursor
 
@@ -620,15 +607,15 @@ class MessageProcessor:
         self.result.planned += 1
         self.result.planned_posts.append(
             PlannedPost(
-                source=self.source,
-                message_id=message.message_id,
+                channel_id=self.channel_id,
+                channel_message_id=message.channel_message_id,
                 preview=preview,
             )
         )
         logger.info(
-            "source=%s id=%s %s %s result=dry_run_publish preview=%r",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=dry_run_publish preview=%r",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(classification.result),
             tags_log_fields(
                 tag_outcome.tags,
@@ -693,8 +680,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="sent",
                 target_message_id=target_message_id,
                 filter_category=filter_category,
@@ -705,17 +691,17 @@ class MessageProcessor:
             )
             new_cursor = await advance_cursor(
                 tx,
-                self.source,
+                self.channel_id,
                 self.current_cursor,
-                message.message_id,
+                message.channel_message_id,
             )
         self.current_cursor = new_cursor
         self.result.published += 1
 
         logger.info(
-            "source=%s id=%s %s %s result=published target_message_id=%s",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=published target_message_id=%s",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(classification.result),
             tags_log_fields(
                 tag_outcome.tags,
@@ -736,9 +722,9 @@ class MessageProcessor:
         self.result.failed += 1
         self.result.error = error_text
         logger.error(
-            "source=%s id=%s %s %s result=failed",
-            self.source,
-            message.message_id,
+            "channel_id=%s channel_message_id=%s %s %s result=failed",
+            self.channel_id,
+            message.channel_message_id,
             classification_log_fields(
                 classification.result,
                 reason=error_text,
@@ -755,8 +741,7 @@ class MessageProcessor:
         async with self.connection.transaction() as tx:
             await upsert_published_post(
                 tx,
-                source=self.source,
-                source_message_id=message.message_id,
+                post_key=message.post_key,
                 status="failed",
                 error=error_text,
                 filter_category=filter_category,
@@ -768,34 +753,36 @@ class MessageProcessor:
 async def process_messages(
     connection: Database,
     *,
-    source: str,
+    channel_id: str,
     messages: list[ChannelMessage],
     cursor: int,
     dry_run: bool,
     publisher: TelegramBotClient | None,
     target_channel: str,
     classifier: Classifier | None,
-    target_tags: tuple[str, ...],
+    target_channel_tags: tuple[str, ...],
     tag_threshold: float,
-    dedup_mode: str,
     dedup_max_hamming: int,
     dedup_threshold: float,
-    result: SourceResult,
+    result: ChannelResult,
+    personal_deliveries_enabled: bool = False,
+    available_tags: tuple[str, ...] = (),
 ) -> int:
     processor = MessageProcessor(
         connection=connection,
-        source=source,
+        channel_id=channel_id,
         dry_run=dry_run,
         publisher=publisher,
         target_channel=target_channel,
         classifier=classifier,
-        target_tags=target_tags,
+        target_channel_tags=target_channel_tags,
         tag_threshold=tag_threshold,
-        dedup_mode=dedup_mode,
         dedup_max_hamming=dedup_max_hamming,
         dedup_threshold=dedup_threshold,
         result=result,
         current_cursor=cursor,
+        personal_deliveries_enabled=personal_deliveries_enabled,
+        available_tags=available_tags,
     )
 
     return await processor.process(messages)

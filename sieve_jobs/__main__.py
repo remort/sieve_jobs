@@ -1,3 +1,3 @@
-from .entrypoint import main
+from sieve_jobs.entrypoint import main
 
 raise SystemExit(main())

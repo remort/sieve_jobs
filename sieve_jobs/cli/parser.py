@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from .. import __version__
+from sieve_jobs import __version__
 
 LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR"]
 
@@ -48,8 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
         ("once", "run one processing pass"),
-        ("poll", "poll sources continuously"),
-        ("backfill", "publish recent source history"),
+        ("poll", "poll channels continuously"),
+        ("backfill", "publish recent channel history"),
         ("dedup-backfill", "backfill simhash fingerprints for existing vacancies"),
     ):
         subparser = subparsers.add_parser(name, help=help_text)

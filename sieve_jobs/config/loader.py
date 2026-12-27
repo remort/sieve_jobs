@@ -6,8 +6,14 @@ from typing import Any
 
 import yaml
 
-from .models import Config, ConfigError, ClassifierBackendConfig, SourceConfig
-from .values import (
+from sieve_jobs.tags import (
+    OTHER_TAG,
+    is_valid_tag_name,
+    normalize_tag,
+    normalize_tag_name,
+)
+from sieve_jobs.config.models import Config, ConfigError, ClassifierBackendConfig, ChannelConfig
+from sieve_jobs.config.values import (
     BOT_TOKEN_ENV,
     DEFAULT_DEDUP_MAX_HAMMING,
     DEFAULT_DEDUP_THRESHOLD,
@@ -18,11 +24,9 @@ from .values import (
     FILTER_BASE_URL_ENV,
     FILTER_MODEL_ENV,
     FILTER_TAG_MODEL_ENV,
-    SOURCES_ENV,
-    VALID_DEDUP_MODES,
+    SOURCE_CHANNELS_ENV,
     VALID_INITIAL_MODES,
     is_valid_username,
-    normalize_tag,
 )
 
 
@@ -68,6 +72,12 @@ def _probability(value: Any, name: str) -> float:
     return number
 
 
+def _boolean(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{name} must be a boolean")
+    return value
+
+
 def _parse_mode(
     data: dict[str, Any],
     *,
@@ -83,53 +93,122 @@ def _parse_mode(
     return value
 
 
-def _parse_target_tags(raw_tags: Any) -> tuple[str, ...]:
-    if raw_tags is None:
-        return ()
-    if not isinstance(raw_tags, list):
-        raise ConfigError("target_tags must be a list of strings")
+def _parse_tags(raw_tags: Any) -> tuple[str, ...]:
+    if not isinstance(raw_tags, list) or not raw_tags:
+        raise ConfigError("tags must be a non-empty list of strings")
 
     tags: list[str] = []
     for index, item in enumerate(raw_tags, start=1):
         if not isinstance(item, str) or not item.strip():
-            raise ConfigError(f"target_tags[{index}] must be a non-empty string")
-        tag = normalize_tag(item)
-        if not tag:
-            raise ConfigError(f"target_tags[{index}] must be a non-empty string")
-        if tag not in tags:
-            tags.append(tag)
+            raise ConfigError(f"tags[{index}] must be a non-empty string")
+        tag = normalize_tag_name(item)
+        if not is_valid_tag_name(tag):
+            raise ConfigError(f"tags[{index}] contains invalid characters or is too long")
+        if tag in tags:
+            raise ConfigError(f"duplicate tag: {tag}")
+        tags.append(tag)
+
+    if OTHER_TAG not in tags:
+        raise ConfigError(f"tags must include {OTHER_TAG}")
     return tuple(tags)
 
 
-def _parse_sources(raw_sources: str | None) -> tuple[SourceConfig, ...]:
-    if raw_sources is None or not raw_sources.strip():
-        raise ConfigError(f"environment variable {SOURCES_ENV} is not set")
+def _parse_tag_aliases(
+    raw_aliases: Any,
+    tags: tuple[str, ...],
+) -> dict[str, str]:
+    if raw_aliases is None:
+        return {}
+    if not isinstance(raw_aliases, dict):
+        raise ConfigError("tag_aliases must be a mapping of tag aliases")
+
+    tag_set = set(tags)
+    aliases: dict[str, str] = {}
+    for raw_alias, raw_target in raw_aliases.items():
+        if not isinstance(raw_alias, str) or not raw_alias.strip():
+            raise ConfigError("tag_aliases keys must be non-empty strings")
+        if not isinstance(raw_target, str) or not raw_target.strip():
+            raise ConfigError(
+                f"tag_aliases.{raw_alias} must be a non-empty string"
+            )
+
+        alias = normalize_tag_name(raw_alias)
+        target = normalize_tag_name(raw_target)
+        if not is_valid_tag_name(alias):
+            raise ConfigError(
+                f"tag_aliases.{raw_alias} contains invalid characters or is too long"
+            )
+        if target not in tag_set:
+            raise ConfigError(
+                f"tag_aliases.{raw_alias} points to unknown tag: {target}"
+            )
+        if alias in tag_set:
+            raise ConfigError(
+                f"tag_aliases.{raw_alias} conflicts with canonical tag: {alias}"
+            )
+        if alias in aliases:
+            raise ConfigError(f"duplicate tag alias: {alias}")
+        aliases[alias] = target
+    return aliases
+
+
+def _parse_target_channel_tags(
+    raw_tags: Any,
+    *,
+    tags: tuple[str, ...],
+    aliases: dict[str, str],
+) -> tuple[str, ...]:
+    if raw_tags is None:
+        return ()
+    if not isinstance(raw_tags, list):
+        raise ConfigError("target_channel_tags must be a list of strings")
+
+    tag_set = set(tags)
+    target_channel_tags: list[str] = []
+    for index, item in enumerate(raw_tags, start=1):
+        if not isinstance(item, str) or not item.strip():
+            raise ConfigError(f"target_channel_tags[{index}] must be a non-empty string")
+        tag = normalize_tag(item, aliases)
+        if not tag:
+            raise ConfigError(f"target_channel_tags[{index}] must be a non-empty string")
+        if tag not in tag_set:
+            raise ConfigError(
+                f"target_channel_tags[{index}] references unknown tag: {tag}"
+            )
+        if tag not in target_channel_tags:
+            target_channel_tags.append(tag)
+    return tuple(target_channel_tags)
+
+
+def _parse_channels(raw_channels: str | None) -> tuple[ChannelConfig, ...]:
+    if raw_channels is None or not raw_channels.strip():
+        raise ConfigError(f"environment variable {SOURCE_CHANNELS_ENV} is not set")
 
     items: list[str] = []
-    for line in raw_sources.splitlines():
+    for line in raw_channels.splitlines():
         items.extend(part.strip() for part in line.split(",") if part.strip())
     if not items:
         raise ConfigError(
-            f"environment variable {SOURCES_ENV} must contain at least one source"
+            f"environment variable {SOURCE_CHANNELS_ENV} must contain at least one channel"
         )
 
-    sources: list[SourceConfig] = []
+    channels: list[ChannelConfig] = []
     seen: set[str] = set()
     for index, raw_username in enumerate(items, start=1):
         username = raw_username.lstrip("@")
         if not username:
-            raise ConfigError(f"{SOURCES_ENV}[{index}] must not be empty")
+            raise ConfigError(f"{SOURCE_CHANNELS_ENV}[{index}] must not be empty")
         if not is_valid_username(username):
             raise ConfigError(
-                f"{SOURCES_ENV}[{index}] contains invalid characters: "
+                f"{SOURCE_CHANNELS_ENV}[{index}] contains invalid characters: "
                 f"{username!r}"
             )
         key = username.casefold()
         if key in seen:
-            raise ConfigError(f"duplicate source username: {username}")
+            raise ConfigError(f"duplicate channel username: {username}")
         seen.add(key)
-        sources.append(SourceConfig(username=username))
-    return tuple(sources)
+        channels.append(ChannelConfig(username=username))
+    return tuple(channels)
 
 
 def _parse_target_channel(data: dict[str, Any]) -> str:
@@ -309,7 +388,7 @@ def _build_config(
     require_bot_token: bool,
 ) -> Config:
     target_channel = _parse_target_channel(data)
-    sources = _parse_sources(_env_value(SOURCES_ENV))
+    channels = _parse_channels(_env_value(SOURCE_CHANNELS_ENV))
     database_path = _parse_database_path(data, config_path)
 
     poll_interval_sec = _positive_number(
@@ -325,12 +404,18 @@ def _build_config(
         data.get("backfill_posts", 50), "backfill_posts"
     )
 
-    target_tags = _parse_target_tags(data.get("target_tags", []))
+    tags = _parse_tags(data.get("tags"))
+    tag_aliases = _parse_tag_aliases(data.get("tag_aliases", {}), tags)
+    target_channel_tags = _parse_target_channel_tags(
+        data.get("target_channel_tags", []),
+        tags=tags,
+        aliases=tag_aliases,
+    )
     tag_threshold = _probability(
         data.get("tag_threshold", DEFAULT_TAG_THRESHOLD), "tag_threshold"
     )
-    dedup_mode = _parse_mode(
-        data, key="dedup_mode", default="off", valid_values=VALID_DEDUP_MODES
+    personal_deliveries_enabled = _boolean(
+        data.get("personal_deliveries_enabled", False), "personal_deliveries_enabled"
     )
     dedup_max_hamming = _bounded_int(
         data.get("dedup_max_hamming", DEFAULT_DEDUP_MAX_HAMMING),
@@ -356,20 +441,22 @@ def _build_config(
 
     return Config(
         target_channel=target_channel,
-        sources=sources,
+        channels=channels,
         database_path=database_path,
         poll_interval_sec=poll_interval_sec,
         request_delay_sec=request_delay_sec,
         initial_mode=initial_mode,
         backfill_posts=backfill_posts,
+        tags=tags,
         bot_token=bot_token,
         groq_api_key_1=groq_api_key_1,
         filter_base_url=filter_base_url,
         filter_model=filter_model,
         filter_tag_model=filter_tag_model,
-        target_tags=target_tags,
+        target_channel_tags=target_channel_tags,
         tag_threshold=tag_threshold,
-        dedup_mode=dedup_mode,
+        personal_deliveries_enabled=personal_deliveries_enabled,
+        tag_aliases=tag_aliases,
         dedup_max_hamming=dedup_max_hamming,
         dedup_threshold=dedup_threshold,
         classifier_classify=classifier_classify,

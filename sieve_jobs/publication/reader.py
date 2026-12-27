@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 
-from .fetcher import TelegramWebFetcher
-from .models import ChannelMessage
-from .parser import parse_channel_page
+from sieve_jobs.publication.fetcher import TelegramWebFetcher
+from sieve_jobs.publication.models import ChannelMessage
+from sieve_jobs.publication.parser import parse_channel_page
 
 ParserFunction = Callable[[str], list[ChannelMessage]]
 
@@ -43,7 +43,7 @@ class ChannelReader:
             if not messages:
                 break
 
-            min_id = min(message.message_id for message in messages)
+            min_id = min(message.channel_message_id for message in messages)
             if cursor is not None and min_id >= cursor:
                 break
 

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
-from sieve_jobs.parser import parse_channel_page
+from sieve_jobs.publication.parser import parse_channel_page
 from sieve_jobs.sanitizer import is_allowed_url, sanitize_html, truncate_html
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"

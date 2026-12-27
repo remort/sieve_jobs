@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from .config import ConfigError
+from sieve_jobs.config import ConfigError
 
 logger = logging.getLogger(__name__)
 
@@ -101,3 +103,12 @@ async def start_health_server(port: int | None = None) -> asyncio.Server:
 async def stop_health_server(server: asyncio.Server) -> None:
     server.close()
     await server.wait_closed()
+
+
+@asynccontextmanager
+async def open_health_server(port: int | None = None) -> AsyncIterator[asyncio.Server]:
+    server = await start_health_server(port)
+    try:
+        yield server
+    finally:
+        await stop_health_server(server)

@@ -4,16 +4,15 @@ import html
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .models import ChannelMessage, InlineButton
-from .sanitizer import is_allowed_url, sanitize_html, truncate_html
+from sieve_jobs.publication.models import ChannelMessage, InlineButton
+from sieve_jobs.sanitizer import is_allowed_url, sanitize_html, truncate_html
+from sieve_jobs.telegram.models import ReplyMarkup
 
 MAX_MESSAGE_LENGTH = 4096
 ORIGINAL_LINK_TEXT = "Оригинал"
 ORIGINAL_LINK_SEPARATOR = "\n\n"
 CATEGORY_LINE_PREFIX = "Категория: "
 TAGS_LINE_PREFIX = "Теги: "
-
-ReplyMarkup = dict[str, list[list[dict[str, str]]]]
 
 
 class MessagePreparationError(ValueError):
@@ -22,8 +21,8 @@ class MessagePreparationError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PreparedMessage:
-    source: str
-    source_message_id: int
+    channel_id: str
+    channel_message_id: int
     text: str
     reply_markup: ReplyMarkup | None
 
@@ -86,7 +85,7 @@ def _build_meta_lines(category: str | None, tags: str | None) -> list[str]:
 
 
 def _build_suffix(message: ChannelMessage, meta_lines: list[str]) -> _SuffixParts:
-    original_link_label = f"{ORIGINAL_LINK_TEXT} · @{message.source}"
+    original_link_label = f"{ORIGINAL_LINK_TEXT} · @{message.channel_id}"
     original_link_html = _format_original_link(
         message.original_url,
         original_link_label,
@@ -138,7 +137,7 @@ def prepare_message(
 ) -> PreparedMessage:
     if not message.is_publishable or message.text_html is None:
         raise MessagePreparationError(
-            f"message {message.source}/{message.message_id} has no text to publish"
+            f"message {message.post_key} has no text to publish"
         )
 
     meta_lines = _build_meta_lines(category, tags)
@@ -155,8 +154,8 @@ def prepare_message(
     reply_markup = build_reply_markup(message.buttons)
 
     return PreparedMessage(
-        source=message.source,
-        source_message_id=message.message_id,
+        channel_id=message.channel_id,
+        channel_message_id=message.channel_message_id,
         text=text,
         reply_markup=reply_markup,
     )

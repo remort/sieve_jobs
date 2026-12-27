@@ -7,8 +7,8 @@ from typing import Any
 import httpx
 import pytest
 
-from sieve_jobs.fetcher import DEFAULT_USER_AGENT, FetchError, TelegramWebFetcher
-from sieve_jobs.reader import ChannelReader
+from sieve_jobs.publication.fetcher import DEFAULT_USER_AGENT, FetchError, TelegramWebFetcher
+from sieve_jobs.publication.reader import ChannelReader
 
 
 class FakeResponse:
@@ -189,9 +189,9 @@ async def test_channel_reader_walks_pages_with_before_cursor() -> None:
     pages = [page async for page in reader.iter_history("pythonrabota")]
 
     assert len(pages) == 2
-    assert min(message.message_id for message in pages[0]) == 2476
-    assert min(message.message_id for message in pages[1]) == 2456
-    assert max(message.message_id for message in pages[1]) == 2475
+    assert min(message.channel_message_id for message in pages[0]) == 2476
+    assert min(message.channel_message_id for message in pages[1]) == 2456
+    assert max(message.channel_message_id for message in pages[1]) == 2475
     assert stub.calls == [
         ("pythonrabota", None),
         ("pythonrabota", 2476),
@@ -218,7 +218,7 @@ async def test_channel_reader_uses_min_id_and_tolerates_id_gaps() -> None:
 
     pages = [page async for page in reader.iter_history("demo")]
 
-    assert [[message.message_id for message in messages] for messages in pages] == [
+    assert [[message.channel_message_id for message in messages] for messages in pages] == [
         [120, 105, 100],
         [90, 80],
     ]

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from bs4 import BeautifulSoup, Tag
 
-from .models import ButtonRow, ChannelMessage, InlineButton, MessageKind
+from sieve_jobs.publication.models import ButtonRow, ChannelMessage, InlineButton, MessageKind
 
 logger = logging.getLogger(__name__)
 
@@ -14,24 +14,24 @@ def _parse_data_post(raw_value: object) -> tuple[str, int] | None:
     if not isinstance(raw_value, str) or "/" not in raw_value:
         return None
 
-    raw_source, raw_id = raw_value.rsplit("/", 1)
-    source = raw_source.strip()
+    raw_channel, raw_id = raw_value.rsplit("/", 1)
+    channel_id = raw_channel.strip()
     raw_id = raw_id.strip()
 
-    if not source or not raw_id:
+    if not channel_id or not raw_id:
         return None
 
     try:
-        message_id = int(raw_id)
+        channel_message_id = int(raw_id)
     except ValueError:
         logger.warning("skipping message with invalid data-post: %r", raw_value)
         return None
 
-    if message_id <= 0:
+    if channel_message_id <= 0:
         logger.warning("skipping message with non-positive id: %r", raw_value)
         return None
 
-    return source, message_id
+    return channel_id, channel_message_id
 
 
 def _parse_published_at(element: Tag) -> datetime | None:
@@ -89,15 +89,15 @@ def _parse_message(element: Tag) -> ChannelMessage | None:
     if parsed_post is None:
         return None
 
-    source, message_id = parsed_post
+    channel_id, channel_message_id = parsed_post
     published_at = _parse_published_at(element)
     buttons = _parse_buttons(element)
     classes = element.get("class") or []
 
     if "service_message" in classes:
         return ChannelMessage(
-            source=source,
-            message_id=message_id,
+            channel_id=channel_id,
+            channel_message_id=channel_message_id,
             kind=MessageKind.SERVICE,
             published_at=published_at,
             text_html=None,
@@ -107,8 +107,8 @@ def _parse_message(element: Tag) -> ChannelMessage | None:
     text_element = element.select_one(".tgme_widget_message_text")
     if text_element is None or not text_element.get_text(strip=True):
         return ChannelMessage(
-            source=source,
-            message_id=message_id,
+            channel_id=channel_id,
+            channel_message_id=channel_message_id,
             kind=MessageKind.EMPTY,
             published_at=published_at,
             text_html=None,
@@ -116,8 +116,8 @@ def _parse_message(element: Tag) -> ChannelMessage | None:
         )
 
     return ChannelMessage(
-        source=source,
-        message_id=message_id,
+        channel_id=channel_id,
+        channel_message_id=channel_message_id,
         kind=MessageKind.POST,
         published_at=published_at,
         text_html=text_element.decode_contents().strip(),

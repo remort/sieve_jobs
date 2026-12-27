@@ -5,9 +5,9 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
-from .client import OpenAICompatibleClassifier
-from .constants import DEFAULT_RATE_LIMIT_COOLDOWN_SEC
-from .models import ClassificationError, ClassificationResult, TagClassificationResult
+from sieve_jobs.filtering.client import OpenAICompatibleClassifier
+from sieve_jobs.filtering.constants import DEFAULT_RATE_LIMIT_COOLDOWN_SEC
+from sieve_jobs.filtering.models import ClassificationError, ClassificationResult, TagClassificationResult
 
 logger = logging.getLogger(__name__)
 

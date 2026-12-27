@@ -4,10 +4,10 @@ from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
 
-from ..config import DEFAULT_TAG_THRESHOLD
-from .constants import (
+from sieve_jobs.categories import FILTERED_CATEGORIES
+from sieve_jobs.config import DEFAULT_TAG_THRESHOLD
+from sieve_jobs.filtering.constants import (
     DEFAULT_CONFIDENCE_THRESHOLD,
-    FILTERED_CATEGORIES,
     MAX_CLASSIFIER_TEXT_CHARS,
 )
 

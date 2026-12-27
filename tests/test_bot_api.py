@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from sieve_jobs.bot_api import BotApiError, TelegramBotClient
+from sieve_jobs.telegram import BotApiError, TelegramBotClient
 
 
 class FakeResponse:

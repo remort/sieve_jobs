@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from .models import DedupFingerprint, DuplicateMatch, FingerprintRecord
-from .normalize import extract_core, normalize_line
-from .simhash import (
+from sieve_jobs.dedup.models import DedupFingerprint, DuplicateMatch, FingerprintRecord
+from sieve_jobs.dedup.normalize import extract_core, normalize_line
+from sieve_jobs.dedup.simhash import (
     build_fingerprint,
     find_duplicate,
     hamming_distance,

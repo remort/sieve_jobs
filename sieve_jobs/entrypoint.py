@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .cli import main as cli_main
+from sieve_jobs.cli import main as cli_main
 
 
 def main(argv: list[str] | None = None) -> int:

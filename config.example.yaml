@@ -1,14 +1,68 @@
-target_channel: "@my_aggregator"
+# System-wide settings.
 database_path: "data/sieve_jobs.sqlite3"
 poll_interval_sec: 120
 request_delay_sec: 1.5
+
+# Target channel publication.
+target_channel: "@my_aggregator"
 initial_mode: new_only   # new_only | backfill
 backfill_posts: 20       # used when initial_mode is backfill or command is backfill
-target_tags: ["python", "devops"]  # [] or omit to publish all vacancies; OR match
+target_channel_tags: ["python", "devops"]  # [] or omit to publish all vacancies; OR match
+
+# Tag extraction.
+# Canonical tag catalog for classifier, target_channel_tags and personal subscriptions.
+# Every tag name is at most 48 bytes so "tag:<name>" / "untag:<name>"
+# fits into Telegram callback_data (64 bytes).
+tags:
+  - python
+  - javascript
+  - typescript
+  - java
+  - go
+  - php
+  - "c++"
+  - "c#"
+  - ruby
+  - kotlin
+  - swift
+  - rust
+  - scala
+  - "1c"
+  - sql
+  - backend
+  - frontend
+  - fullstack
+  - mobile
+  - devops
+  - qa
+  - data
+  - ml
+  - analytics
+  - security
+  - embedded
+  - management
+  - support
+  - design
+  - other
+tag_aliases:
+  python3: python
+  js: javascript
+  ts: typescript
+  golang: go
+  cpp: "c++"
+  cplusplus: "c++"
+  csharp: "c#"
+  dev_ops: devops
+  techsupport: support
+  tech_support: support
+  machine_learning: ml
+  artificial_intelligence: ml
+  ai: ml
+  "ии": ml
+  full_stack: fullstack
+  back_end: backend
+  front_end: frontend
 tag_threshold: 0.8       # minimum tag confidence
-dedup_mode: "off"        # off | shadow | enforce
-dedup_max_hamming: 14    # duplicates if Hamming <= this and similarity >= threshold
-dedup_threshold: 0.89    # similarity = 1 - hamming / 128
 
 # Multi-provider classifier routing. Optional: without this block the bot uses
 # a single OpenAI-compatible endpoint from the FILTER_* variables below.
@@ -38,13 +92,20 @@ classifier:
     - { provider: groq, model: "openai/gpt-oss-20b" }
     - { provider: groq_2, model: "openai/gpt-oss-20b" }
 
+# Deduplication.
+dedup_max_hamming: 14    # duplicates if Hamming <= this and similarity >= threshold
+dedup_threshold: 0.89    # similarity = 1 - hamming / 128
+
+# Personal deliveries.
+personal_deliveries_enabled: false  # personal tag subscriptions in bot direct messages
+
 # Environment variables are read from .env (see .env-example):
-# SOURCES, TELEGRAM_BOT_TOKEN, GEMINI_API_KEY, OPENROUTER_API_KEY,
+# SOURCE_CHANNELS, TELEGRAM_BOT_TOKEN, GEMINI_API_KEY, OPENROUTER_API_KEY,
 # GROQ_API_KEY_1 (Groq or a single fallback endpoint).
 # Legacy single-endpoint settings:
 # FILTER_BASE_URL (default: https://api.groq.com/openai/v1),
 # FILTER_MODEL (default: openai/gpt-oss-20b)
 # and FILTER_TAG_MODEL (optional, defaults to FILTER_MODEL).
 #
-# SOURCES is comma-separated, e.g.:
-# SOURCES="pythonrabota,devs_it"
+# SOURCE_CHANNELS is comma-separated, e.g.:
+# SOURCE_CHANNELS="pythonrabota,devs_it"

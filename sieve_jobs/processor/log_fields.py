@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from ..filtering import ClassificationResult, TagClassificationResult
+from sieve_jobs.filtering import ClassificationResult, TagClassificationResult
 
 logger = logging.getLogger("sieve_jobs.processor")
 

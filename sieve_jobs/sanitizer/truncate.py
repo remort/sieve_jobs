@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass
 
-from .markup import _Token, _iter_sanitized_tokens
+from sieve_jobs.sanitizer.markup import _Token, _iter_sanitized_tokens
 
 
 @dataclass(slots=True)

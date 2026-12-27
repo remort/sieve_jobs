@@ -4,8 +4,8 @@ from collections.abc import Iterable
 
 import lomboksimhash
 
-from .models import DedupFingerprint, DuplicateMatch, FingerprintRecord
-from .normalize import extract_core, is_eligible
+from sieve_jobs.dedup.models import DedupFingerprint, DuplicateMatch, FingerprintRecord
+from sieve_jobs.dedup.normalize import extract_core, is_eligible
 
 SHINGLE_SIZE = 6
 SIMHASH_BITS = 128
@@ -58,8 +58,7 @@ def find_duplicate(
             continue
 
         match = DuplicateMatch(
-            source=record.source,
-            source_message_id=record.source_message_id,
+            post_key=record.post_key,
             text_length=record.text_length,
             hamming=distance,
             similarity=score,
@@ -74,7 +73,4 @@ def _is_better_match(candidate: DuplicateMatch, current: DuplicateMatch) -> bool
         return candidate.text_length > current.text_length
     if candidate.hamming != current.hamming:
         return candidate.hamming < current.hamming
-    return (candidate.source, candidate.source_message_id) < (
-        current.source,
-        current.source_message_id,
-    )
+    return candidate.post_key < current.post_key

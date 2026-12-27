@@ -3,24 +3,22 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 import asyncio
+from contextlib import asynccontextmanager
 
 import pytest
 
 import sieve_jobs.cli as cli_module
 from sieve_jobs.cli import main
-from sieve_jobs.config import BOT_TOKEN_ENV, GROQ_API_KEY_1_ENV, SOURCES_ENV, load_config
-from sieve_jobs.fetcher import FetchError
-from sieve_jobs.db import (
-    connect_db,
-    init_db,
-    upsert_published_post,
-)
+from sieve_jobs.config import BOT_TOKEN_ENV, GROQ_API_KEY_1_ENV, SOURCE_CHANNELS_ENV, load_config
+from sieve_jobs.publication.fetcher import FetchError
+from sieve_jobs.database import connect_db
+from sieve_jobs.publication.storage import init_db, upsert_published_post
 from sieve_jobs.filtering import (
     ClassificationResult,
     RouterClassifier,
     TagClassificationResult,
 )
-from sieve_jobs.models import ChannelMessage, MessageKind
+from sieve_jobs.publication.models import ChannelMessage, MessageKind
 
 
 class StubReader:
@@ -88,8 +86,8 @@ class StubClassifier:
 
 
 @pytest.fixture(autouse=True)
-def default_sources_env(monkeypatch):
-    monkeypatch.setenv(SOURCES_ENV, "pythonrabota,devs_it")
+def default_channels_env(monkeypatch):
+    monkeypatch.setenv(SOURCE_CHANNELS_ENV, "pythonrabota,devs_it")
     monkeypatch.setenv(GROQ_API_KEY_1_ENV, "gsk-default")
 
     async def skip_startup_ip() -> None:
@@ -98,15 +96,12 @@ def default_sources_env(monkeypatch):
     class FakeHealthServer:
         pass
 
-    async def fake_start_health_server() -> FakeHealthServer:
-        return FakeHealthServer()
-
-    async def fake_stop_health_server(server: FakeHealthServer) -> None:
-        return None
+    @asynccontextmanager
+    async def fake_open_health_server():
+        yield FakeHealthServer()
 
     monkeypatch.setattr(cli_module, "report_public_ip", skip_startup_ip)
-    monkeypatch.setattr(cli_module, "start_health_server", fake_start_health_server)
-    monkeypatch.setattr(cli_module, "stop_health_server", fake_stop_health_server)
+    monkeypatch.setattr(cli_module, "open_health_server", fake_open_health_server)
 
 
 def write_config(tmp_path: Path) -> Path:
@@ -119,6 +114,8 @@ poll_interval_sec: 60
 request_delay_sec: 1.5
 initial_mode: new_only
 backfill_posts: 5
+tags: ["python", "devops", "other"]
+tag_aliases: {}
 """,
         encoding="utf-8",
     )
@@ -138,8 +135,8 @@ def test_once_dry_run_prints_plan_and_creates_db(
             {
                 "pythonrabota": [
                     ChannelMessage(
-                        source="pythonrabota",
-                        message_id=101,
+                        channel_id="pythonrabota",
+                        channel_message_id=101,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html="<b>hello</b>",
@@ -147,8 +144,8 @@ def test_once_dry_run_prints_plan_and_creates_db(
                 ],
                 "devs_it": [
                     ChannelMessage(
-                        source="devs_it",
-                        message_id=201,
+                        channel_id="devs_it",
+                        channel_message_id=201,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html="<b>world</b>",
@@ -299,7 +296,7 @@ def test_backfill_command_requires_backfill_posts(
     assert "backfill_posts" in capsys.readouterr().err
 
 
-def test_dry_run_returns_error_code_when_source_fails(
+def test_dry_run_returns_error_code_when_channel_fails(
     tmp_path: Path,
     monkeypatch,
     capsys,
@@ -342,8 +339,8 @@ def test_once_publishes_planned_posts_with_stub_sender(
             {
                 "pythonrabota": [
                     ChannelMessage(
-                        source="pythonrabota",
-                        message_id=1,
+                        channel_id="pythonrabota",
+                        channel_message_id=1,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html="<b>vacancy</b>",
@@ -403,8 +400,8 @@ def test_dry_run_shows_posts_that_would_be_filtered(
             {
                 "pythonrabota": [
                     ChannelMessage(
-                        source="pythonrabota",
-                        message_id=1,
+                        channel_id="pythonrabota",
+                        channel_message_id=1,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html="<b>ищу работу</b>",
@@ -465,6 +462,7 @@ def test_build_classifier_creates_router_from_classifier_config(
         """
 target_channel: "@my_aggregator"
 database_path: "data/test.sqlite3"
+tags: ["python", "devops", "other"]
 classifier:
   providers:
     gemini:
@@ -506,15 +504,13 @@ def test_dedup_backfill_command_updates_vacancies(
             await init_db(connection)
             await upsert_published_post(
                 connection,
-                source="pythonrabota",
-                source_message_id=1,
+                post_key="pythonrabota/1",
                 status="sent",
                 filter_category="vacancy",
             )
             await upsert_published_post(
                 connection,
-                source="pythonrabota",
-                source_message_id=2,
+                post_key="pythonrabota/2",
                 status="sent",
                 filter_category="ad",
             )
@@ -529,15 +525,15 @@ def test_dedup_backfill_command_updates_vacancies(
             {
                 "pythonrabota": [
                     ChannelMessage(
-                        source="pythonrabota",
-                        message_id=1,
+                        channel_id="pythonrabota",
+                        channel_message_id=1,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html=text,
                     ),
                     ChannelMessage(
-                        source="pythonrabota",
-                        message_id=2,
+                        channel_id="pythonrabota",
+                        channel_message_id=2,
                         kind=MessageKind.POST,
                         published_at=None,
                         text_html=text,
@@ -560,13 +556,13 @@ def test_dedup_backfill_command_updates_vacancies(
         try:
             rows = await connection.fetchall(
                 """
-                SELECT source_message_id, simhash, text_length
+                SELECT post_key, simhash, text_length
                 FROM published_posts
-                ORDER BY source_message_id
+                ORDER BY post_key
                 """
             )
             return {
-                row["source_message_id"]: (
+                row["post_key"]: (
                     row["simhash"],
                     row["text_length"],
                 )
@@ -576,6 +572,6 @@ def test_dedup_backfill_command_updates_vacancies(
             await connection.close()
 
     rows = asyncio.run(read_rows())
-    assert len(rows[1][0]) == 32
-    assert rows[1][1] > 0
-    assert rows[2] == (None, None)
+    assert len(rows["pythonrabota/1"][0]) == 32
+    assert rows["pythonrabota/1"][1] > 0
+    assert rows["pythonrabota/2"] == (None, None)

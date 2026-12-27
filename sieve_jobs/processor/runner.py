@@ -3,15 +3,16 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from ..bot_api import BotApiError, TelegramBotClient
-from ..config import Config
-from ..db import Database, ensure_sources
-from ..fetcher import FetchError
-from ..filtering import Classifier
-from ..reader import ChannelReader
-from .log_fields import logger
-from .models import PassResult, SourceResult
-from .sources import process_source
+from sieve_jobs.telegram import BotApiError, TelegramBotClient
+from sieve_jobs.config import Config
+from sieve_jobs.database import Database
+from sieve_jobs.publication.storage import ensure_channels
+from sieve_jobs.publication.fetcher import FetchError
+from sieve_jobs.filtering import Classifier
+from sieve_jobs.publication.reader import ChannelReader
+from sieve_jobs.processor.channels import process_channel
+from sieve_jobs.processor.log_fields import logger
+from sieve_jobs.processor.models import ChannelResult, PassResult
 
 
 async def process_pass(
@@ -26,24 +27,24 @@ async def process_pass(
 ) -> PassResult:
     _validate_processing_config(config, classifier)
 
-    states = await ensure_sources(
+    states = await ensure_channels(
         connection,
-        (source.username for source in config.sources),
+        (channel.username for channel in config.channels),
     )
-    results: list[SourceResult] = []
+    results: list[ChannelResult] = []
 
-    for source_config in config.sources:
-        source = source_config.username
-        result = SourceResult(source=source)
-        cursor = states.get(source, 0)
+    for channel_config in config.channels:
+        channel_id = channel_config.username
+        result = ChannelResult(channel_id=channel_id)
+        cursor = states.get(channel_id, 0)
 
-        await _run_source_pass(
+        await _run_channel_pass(
             connection=connection,
             config=config,
             reader=reader,
             publisher=publisher,
             classifier=classifier,
-            source=source,
+            channel_id=channel_id,
             cursor=cursor,
             dry_run=dry_run,
             force_backfill=force_backfill,
@@ -52,7 +53,7 @@ async def process_pass(
         results.append(result)
 
     return PassResult(
-        source_results=tuple(results),
+        channel_results=tuple(results),
         dry_run=dry_run,
     )
 
@@ -64,9 +65,6 @@ def _validate_processing_config(
     if classifier is None:
         raise ValueError("classifier is required")
 
-    if config.dedup_mode not in ("off", "shadow", "enforce"):
-        raise ValueError(f"invalid dedup_mode: {config.dedup_mode!r}")
-
     if not 0 <= config.dedup_max_hamming <= 128:
         raise ValueError("dedup_max_hamming must be between 0 and 128")
 
@@ -74,54 +72,54 @@ def _validate_processing_config(
         raise ValueError("dedup_threshold must be between 0 and 1")
 
 
-async def _run_source_pass(
+async def _run_channel_pass(
     *,
     connection: Database,
     config: Config,
     reader: ChannelReader,
     publisher: TelegramBotClient | None,
     classifier: Classifier | None,
-    source: str,
+    channel_id: str,
     cursor: int,
     dry_run: bool,
     force_backfill: bool,
-    result: SourceResult,
+    result: ChannelResult,
 ) -> None:
     try:
-        await process_source(
+        await process_channel(
             connection,
             config,
             reader,
             publisher,
             classifier,
-            source,
+            channel_id,
             cursor,
             dry_run=dry_run,
             force_backfill=force_backfill,
             result=result,
         )
     except FetchError as exc:
-        _record_source_error(result, source, str(exc))
+        _record_channel_error(result, channel_id, str(exc))
     except BotApiError as exc:
-        _record_source_error(result, source, str(exc))
+        _record_channel_error(result, channel_id, str(exc))
     except Exception as exc:
         result.error = str(exc)
         logger.exception(
-            "source=%s result=failed error=%s",
-            source,
+            "channel_id=%s result=failed error=%s",
+            channel_id,
             exc,
         )
 
 
-def _record_source_error(
-    result: SourceResult,
-    source: str,
+def _record_channel_error(
+    result: ChannelResult,
+    channel_id: str,
     error_text: str,
 ) -> None:
     result.error = error_text
     logger.error(
-        "source=%s result=failed error=%s",
-        source,
+        "channel_id=%s result=failed error=%s",
+        channel_id,
         error_text,
     )
 

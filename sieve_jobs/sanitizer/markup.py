@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
-from .url import is_allowed_url
+from sieve_jobs.sanitizer.url import is_allowed_url
 
 ALLOWED_TAGS = frozenset(
     {

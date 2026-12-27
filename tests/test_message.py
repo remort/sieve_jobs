@@ -3,14 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from sieve_jobs.message import (
+from sieve_jobs.publication.message import (
     MAX_MESSAGE_LENGTH,
     MessagePreparationError,
     build_reply_markup,
     prepare_message,
 )
-from sieve_jobs.models import ChannelMessage, InlineButton, MessageKind
-from sieve_jobs.parser import parse_channel_page
+from sieve_jobs.publication.models import ChannelMessage, InlineButton, MessageKind
+from sieve_jobs.publication.parser import parse_channel_page
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -37,12 +37,12 @@ def visible_text(text_html: str) -> str:
 
 def test_prepares_runello_post_with_original_link_and_buttons() -> None:
     messages = parse_channel_page(load_fixture("runello_rus_python_page1.html"))
-    post = next(message for message in messages if message.message_id == 1956)
+    post = next(message for message in messages if message.channel_message_id == 1956)
 
     prepared = prepare_message(post)
 
-    assert prepared.source == "runello_rus_python"
-    assert prepared.source_message_id == 1956
+    assert prepared.channel_id == "runello_rus_python"
+    assert prepared.channel_message_id == 1956
     assert prepared.text.endswith(
         '\n\n<a href="https://t.me/runello_rus_python/1956">Оригинал · @runello_rus_python</a>'
     )
@@ -71,7 +71,7 @@ def test_prepares_devs_it_post_with_safe_text_and_no_buttons() -> None:
 
     assert prepared.reply_markup is None
     assert prepared.text.endswith(
-        f'\n\n<a href="{post.original_url}">Оригинал · @{post.source}</a>'
+        f'\n\n<a href="{post.original_url}">Оригинал · @{post.channel_id}</a>'
     )
     assert "#intern" in prepared.text
     assert "☑️" in prepared.text
@@ -128,8 +128,8 @@ def test_build_reply_markup_returns_none_without_valid_buttons() -> None:
 
 def test_truncates_long_post_preserves_markup_and_original_link() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=42,
+        channel_id="demo",
+        channel_message_id=42,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<b>" + "a" * 5000 + "</b>",
@@ -152,8 +152,8 @@ def test_truncates_long_post_preserves_markup_and_original_link() -> None:
 
 def test_truncates_nested_long_post_and_keeps_valid_structure() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=43,
+        channel_id="demo",
+        channel_message_id=43,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<blockquote><b><i>" + "я" * 6000 + "</i></b></blockquote>",
@@ -173,8 +173,8 @@ def test_truncates_nested_long_post_and_keeps_valid_structure() -> None:
 
 def test_prepare_message_rejects_non_publishable_messages() -> None:
     service_message = ChannelMessage(
-        source="demo",
-        message_id=1,
+        channel_id="demo",
+        channel_message_id=1,
         kind=MessageKind.SERVICE,
         published_at=None,
         text_html=None,
@@ -186,8 +186,8 @@ def test_prepare_message_rejects_non_publishable_messages() -> None:
 
 def test_prepare_message_rejects_too_small_limit() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=2,
+        channel_id="demo",
+        channel_message_id=2,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<b>Hello</b>",
@@ -199,8 +199,8 @@ def test_prepare_message_rejects_too_small_limit() -> None:
 
 def test_prepare_message_appends_category_before_original_link() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=4,
+        channel_id="demo",
+        channel_message_id=4,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<b>Hello</b>",
@@ -216,8 +216,8 @@ def test_prepare_message_appends_category_before_original_link() -> None:
 
 def test_prepare_message_appends_tags_after_category_before_original_link() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=6,
+        channel_id="demo",
+        channel_message_id=6,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<b>Hello</b>",
@@ -237,8 +237,8 @@ def test_prepare_message_appends_tags_after_category_before_original_link() -> N
 
 def test_truncates_long_post_with_category_and_keeps_original_link() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=5,
+        channel_id="demo",
+        channel_message_id=5,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<b>" + "a" * 5000 + "</b>",
@@ -258,8 +258,8 @@ def test_truncates_long_post_with_category_and_keeps_original_link() -> None:
 
 def test_prepare_message_for_empty_sanitized_body_keeps_original_link() -> None:
     message = ChannelMessage(
-        source="demo",
-        message_id=3,
+        channel_id="demo",
+        channel_message_id=3,
         kind=MessageKind.POST,
         published_at=None,
         text_html="<br/><span>   </span>",
@@ -288,7 +288,7 @@ def test_prepares_all_publishable_fixture_posts(fixture_name: str) -> None:
         prepared = prepare_message(message)
 
         assert prepared.text.endswith(
-            f'\n\n<a href="{message.original_url}">Оригинал · @{message.source}</a>'
+            f'\n\n<a href="{message.original_url}">Оригинал · @{message.channel_id}</a>'
         )
         assert len(visible_text(prepared.text)) <= MAX_MESSAGE_LENGTH
         assert "?q=" not in prepared.text

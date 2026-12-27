@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from typing import Any
 
-from ..config import normalize_tag
-from ..db import VALID_FILTER_CATEGORIES
-from .models import (
+from sieve_jobs.categories import VALID_FILTER_CATEGORIES
+from sieve_jobs.tags import OTHER_TAG, normalize_tag
+from sieve_jobs.filtering.models import (
     ClassificationError,
     ClassificationResult,
     Tag,
@@ -84,7 +85,12 @@ def parse_model_content(content: str) -> ClassificationResult:
     )
 
 
-def _parse_tag_item(item: Any) -> Tag:
+def _parse_tag_item(
+    item: Any,
+    *,
+    tags: tuple[str, ...],
+    aliases: Mapping[str, str],
+) -> Tag:
     if isinstance(item, str):
         raw_name, confidence = item, 1.0
     elif isinstance(item, dict):
@@ -101,21 +107,31 @@ def _parse_tag_item(item: Any) -> Tag:
     else:
         raise ClassificationError("tag classifier response has invalid tag item")
 
-    name = normalize_tag(raw_name)
+    name = normalize_tag(raw_name, aliases)
     if not name:
         raise ClassificationError("tag classifier response has empty tag name")
+    if name not in tags:
+        name = OTHER_TAG
     return Tag(name=name, confidence=confidence)
 
 
-def parse_tags_content(content: str) -> TagClassificationResult:
+def parse_tags_content(
+    content: str,
+    *,
+    tags: tuple[str, ...],
+    aliases: Mapping[str, str],
+) -> TagClassificationResult:
     data = _parse_json_object(content, label="tag classifier")
 
     raw_tags = data.get("tags")
     if not isinstance(raw_tags, list):
         raise ClassificationError("tag classifier response has no tags")
 
-    tags = tuple(_parse_tag_item(item) for item in raw_tags)
+    parsed = tuple(
+        _parse_tag_item(item, tags=tags, aliases=aliases)
+        for item in raw_tags
+    )
     return TagClassificationResult(
-        tags=tags,
+        tags=parsed,
         reason=_parse_reason(data, label="tag classifier"),
     )

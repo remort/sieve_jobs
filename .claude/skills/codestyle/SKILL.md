@@ -16,9 +16,27 @@ description: Правила стиля кода проекта sieve_jobs. Ис�
 - Предпочитай простые таблицы и прямые SQL-запросы вместо нормализации и обёрток, пока нет реальной проблемы с производительностью.
 - Сначала делай рабочий минимальный вариант; оптимизацию и обобщение добавляй только после появления конкретной нагрузки или требования.
 
+## Абсолютные импорты
+
+Все импорты внутри проекта пишем полными именами от `sieve_jobs`, в том числе между модулями одного пакета и в `__init__.py`. Относительные импорты `from .` и `from ..` запрещены: из другого пакета — всегда, внутри пакета — по умолчанию тоже. Относительный импорт в `__init__.py` допустим только как редкое осознанное исключение, например если полный импорт создаёт циклическую зависимость; причину лучше указать комментарием.
+
+Плохо:
+
+```python
+from .models import ChannelMessage
+from ..db import Database
+```
+
+Хорошо:
+
+```python
+from sieve_jobs.publication.models import ChannelMessage
+from sieve_jobs.database import Database
+```
+
 ## SQLite, `Database` и транзакции
 
-Доступ к SQLite идёт через один `aiosqlite.Connection`, обёрнутый в `Database` из `sieve_jobs/db.py`. У обёртки один `asyncio.Lock` на все запросы и логические транзакции.
+Доступ к SQLite идёт через один `aiosqlite.Connection`, обёрнутый в `Database` из `sieve_jobs/database.py`. У обёртки один `asyncio.Lock` на все запросы и логические транзакции. Таблицы и запросы публикации в целевой канал живут в пакете `sieve_jobs/publication/storage/`, таблицы личных рассылок — в `sieve_jobs/personal/storage.py`.
 
 - Лок держится на всю логическую транзакцию, а не на отдельный SQL-запрос: иначе другая корутина вклинится между запросами и транзакции перемешаются.
 - Функцию, которая целиком состоит из SQL, можно пометить `@with_transaction`. Декоратор берёт лок, открывает транзакцию и передаёт в функцию `tx`; внутри `tx` запросы идут без лока.
@@ -70,18 +88,18 @@ except yaml.YAMLError as exc:
 def parse_id(raw_value: object) -> int | None:
     if not isinstance(raw_value, str):
         return None
-    raw_source, raw_id = raw_value.rsplit("/", 1)
-    source = raw_source.strip()
-    raw_id = raw_id.strip()
-    if not source or not raw_id:
+    raw_channel_id, raw_message_id = raw_value.rsplit("/", 1)
+    channel_id = raw_channel_id.strip()
+    channel_message_id = raw_message_id.strip()
+    if not channel_id or not channel_message_id:
         return None
     try:
-        message_id = int(raw_id)
+        channel_message_id = int(channel_message_id)
     except ValueError:
         return None
-    if message_id <= 0:
+    if channel_message_id <= 0:
         return None
-    return message_id
+    return channel_message_id
 ```
 
 Хорошо:
@@ -91,22 +109,22 @@ def parse_id(raw_value: object) -> int | None:
     if not isinstance(raw_value, str):
         return None
 
-    raw_source, raw_id = raw_value.rsplit("/", 1)
-    source = raw_source.strip()
-    raw_id = raw_id.strip()
+    raw_channel_id, raw_message_id = raw_value.rsplit("/", 1)
+    channel_id = raw_channel_id.strip()
+    channel_message_id = raw_message_id.strip()
 
-    if not source or not raw_id:
+    if not channel_id or not channel_message_id:
         return None
 
     try:
-        message_id = int(raw_id)
+        channel_message_id = int(channel_message_id)
     except ValueError:
         return None
 
-    if message_id <= 0:
+    if channel_message_id <= 0:
         return None
 
-    return message_id
+    return channel_message_id
 ```
 
 ## Без `re`, если хватает строковых операций
@@ -194,7 +212,7 @@ processor/
     __init__.py       # публичный API пакета
     models.py         # датаклассы результатов
     processing.py     # обработка одного поста
-    sources.py        # обход источников и backfill
+    channels.py       # обход каналов и backfill
     history.py        # загрузка истории сообщений
     runner.py         # process_pass и run_poll
     cursor.py         # работа с курсором
@@ -202,6 +220,35 @@ processor/
 ```
 
 Пакет должен экспортировать наружу только нужный публичный API через `__init__.py`, а внутренние модули отвечать каждый за свою логическую часть.
+
+Публикация в целевой канал живёт в `sieve_jobs/publication/`: `models.py`, `parser.py`, `fetcher.py`, `reader.py`, `message.py` отвечают за исходные сообщения и подготовку поста, `storage/` — за таблицы `channel_state`, `published_posts` и миграции. Общий клиент Telegram Bot API вынесен в `sieve_jobs/telegram/`, потому что его используют и публикация в канал, и личные рассылки. Не складывай новые модули публикации обратно в корень `sieve_jobs/`.
+
+## Единая терминология
+
+Не придумывай новый термин для сущности, у которой в проекте уже есть уникальное имя. Если термин выбран, переименование идёт по всему коду, конфигу, логам, документации и тестам, а не только в одном модуле.
+
+- Публичный канал — `channel_id` / `ChannelConfig` / `channels`; сообщение канала — `channel_message_id`; ключ поста — `post_key` в формате `channel_id/channel_message_id`. Не используй `source`, `source_message_id`, `SourceConfig`, `sources` для этих сущностей.
+- Переменная окружения со списком каналов — `SOURCE_CHANNELS` (`SOURCE_CHANNELS_ENV`), таблица курсоров — `channel_state`, функция — `ensure_channels` / `update_channel_cursor`.
+- `message_id` допустим для сообщения в Bot API (например, `target_message_id` — id поста в целевом канале или в ЛС бота). Для id поста исходного канала используй `channel_message_id`.
+- Если у сущности уже есть имя в коде, не заводи синонимы вроде `source`, `item`, `record` для той же роли только потому, что так короче в конкретной функции.
+
+Плохо:
+
+```python
+channel = SourceConfig(username=username)
+await ensure_sources(connection, [channel.username])
+message_id = message.message_id
+await update_source_cursor(connection, source, message_id)
+```
+
+Хорошо:
+
+```python
+channel = ChannelConfig(username=username)
+await ensure_channels(connection, [channel.username])
+channel_message_id = message.channel_message_id
+await update_channel_cursor(connection, channel_id, channel_message_id)
+```
 
 ## `Protocol` только при реальной необходимости
 

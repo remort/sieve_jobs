@@ -3,14 +3,12 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from ..db import (
-    Database,
-    fetch_vacancies_missing_fingerprint,
-    update_post_fingerprint,
-)
-from ..reader import ChannelReader
-from .models import DedupFingerprint
-from .simhash import build_fingerprint
+from sieve_jobs.database import Database
+from sieve_jobs.publication.storage import fetch_vacancies_missing_fingerprint, update_post_fingerprint
+from sieve_jobs.publication.models import make_post_key, parse_post_key
+from sieve_jobs.publication.reader import ChannelReader
+from sieve_jobs.dedup.models import DedupFingerprint
+from sieve_jobs.dedup.simhash import build_fingerprint
 
 logger = logging.getLogger("sieve_jobs.dedup")
 
@@ -26,36 +24,37 @@ async def run_dedup_backfill(
     connection: Database,
     reader: ChannelReader,
     *,
-    sources: tuple[str, ...],
+    channels: tuple[str, ...],
 ) -> DedupBackfillResult:
     rows = await fetch_vacancies_missing_fingerprint(connection)
-    targets_by_source: dict[str, set[int]] = {}
-    for source, message_id in rows:
-        targets_by_source.setdefault(source, set()).add(message_id)
+    targets_by_channel: dict[str, set[int]] = {}
+    for post_key in rows:
+        channel_id, channel_message_id = parse_post_key(post_key)
+        targets_by_channel.setdefault(channel_id, set()).add(channel_message_id)
 
-    ordered_sources = [
-        source
-        for source in sources
-        if source in targets_by_source
+    ordered_channels = [
+        channel_id
+        for channel_id in channels
+        if channel_id in targets_by_channel
     ]
-    for source in sorted(targets_by_source):
-        if source not in ordered_sources:
-            ordered_sources.append(source)
+    for channel_id in sorted(targets_by_channel):
+        if channel_id not in ordered_channels:
+            ordered_channels.append(channel_id)
 
     updated = 0
     skipped = 0
     missing = 0
 
-    for source in ordered_sources:
-        source_result = await _backfill_source(
+    for channel_id in ordered_channels:
+        channel_result = await _backfill_channel(
             connection,
             reader,
-            source,
-            targets_by_source[source],
+            channel_id,
+            targets_by_channel[channel_id],
         )
-        updated += source_result.updated
-        skipped += source_result.skipped
-        missing += source_result.missing
+        updated += channel_result.updated
+        skipped += channel_result.skipped
+        missing += channel_result.missing
 
     return DedupBackfillResult(
         updated=updated,
@@ -64,10 +63,10 @@ async def run_dedup_backfill(
     )
 
 
-async def _backfill_source(
+async def _backfill_channel(
     connection: Database,
     reader: ChannelReader,
-    source: str,
+    channel_id: str,
     targets: set[int],
 ) -> DedupBackfillResult:
     min_target = min(targets)
@@ -75,46 +74,46 @@ async def _backfill_source(
     fingerprints: dict[int, DedupFingerprint] = {}
     skipped = 0
 
-    async for page in reader.iter_history(source):
+    async for page in reader.iter_history(channel_id):
         if not page:
             break
 
         for message in page:
-            if message.message_id not in targets:
+            if message.channel_message_id not in targets:
                 continue
 
-            found.add(message.message_id)
+            found.add(message.channel_message_id)
             fingerprint = build_fingerprint(message.text_html or "")
             if fingerprint is None:
                 skipped += 1
                 logger.info(
-                    "source=%s id=%s result=dedup_backfill_skipped "
-                    "reason=not_eligible",
-                    source,
-                    message.message_id,
+                    "channel_id=%s channel_message_id=%s "
+                    "result=dedup_backfill_skipped reason=not_eligible",
+                    channel_id,
+                    message.channel_message_id,
                 )
                 continue
-            fingerprints[message.message_id] = fingerprint
+            fingerprints[message.channel_message_id] = fingerprint
 
         if found == targets:
             break
-        if min(message.message_id for message in page) < min_target:
+        if min(message.channel_message_id for message in page) < min_target:
             break
 
     missing_ids = sorted(targets - found)
-    for message_id in missing_ids:
+    for channel_message_id in missing_ids:
         logger.warning(
-            "source=%s id=%s result=dedup_backfill_missing",
-            source,
-            message_id,
+            "channel_id=%s channel_message_id=%s "
+            "result=dedup_backfill_missing",
+            channel_id,
+            channel_message_id,
         )
 
     async with connection.transaction() as tx:
-        for message_id, fingerprint in fingerprints.items():
+        for channel_message_id, fingerprint in fingerprints.items():
             await update_post_fingerprint(
                 tx,
-                source=source,
-                source_message_id=message_id,
+                post_key=make_post_key(channel_id, channel_message_id),
                 simhash=fingerprint.simhash,
                 text_length=fingerprint.text_length,
             )
